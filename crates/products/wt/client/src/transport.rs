@@ -113,9 +113,6 @@ pub fn rejection(context: &Context, error: &ApiError) -> ContextError {
             }
         }
         wt_control_protocol::ErrorCode::UnsupportedProtocol => version_hint(context),
-        wt_control_protocol::ErrorCode::ServerMismatch => {
-            "verify the context's configured WT server identity".to_owned()
-        }
         _ => server_hint(context),
     };
     context_error(
@@ -509,7 +506,6 @@ fn error_code(code: wt_control_protocol::ErrorCode) -> &'static str {
     match code {
         wt_control_protocol::ErrorCode::InvalidRequest => "invalid request",
         wt_control_protocol::ErrorCode::UnsupportedProtocol => "unsupported protocol",
-        wt_control_protocol::ErrorCode::ServerMismatch => "server mismatch",
         wt_control_protocol::ErrorCode::Conflict => "conflict",
         wt_control_protocol::ErrorCode::NotFound => "not found",
         wt_control_protocol::ErrorCode::Capacity => "capacity unavailable",

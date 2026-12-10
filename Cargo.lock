@@ -3232,9 +3232,7 @@ dependencies = [
  "ratatui",
  "serde",
  "serde_json",
- "sha2",
  "signal-hook",
- "ssh-key",
  "tempfile",
  "termwiz",
  "time",
@@ -3255,7 +3253,6 @@ dependencies = [
  "thiserror 2.0.21",
  "uuid",
  "wt-world",
- "zeroize",
 ]
 
 [[package]]

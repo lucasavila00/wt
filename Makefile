@@ -25,10 +25,6 @@ check-file-lines:
 	done; \
 	test -z "$$failed"; }
 
-check-api:
-	npm run generate:api
-	git diff --exit-code -- api/generated crates/products/wt/client/src/api/generated.rs
-
 check-install-checkout:
 	scripts/test-require-clean-checkout
 
@@ -69,7 +65,7 @@ shell:
 check-typescript:
 	npm run check:typescript
 
-ci: static check-api
+ci: static
 	cargo test --workspace --locked
 
 static: check-crate-readmes check-file-lines check-install-checkout check-snapshot-lines check-typescript

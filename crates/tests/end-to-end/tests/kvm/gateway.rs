@@ -7,12 +7,10 @@ use wt_end_to_end_tests::cmd;
 pub(crate) fn spawn_gateway(temp: &Path) -> Child {
     let control_socket = temp.join("gateway-control.sock");
     let log_path = temp.join("gateway.log");
-    for socket in [&control_socket] {
-        match fs::remove_file(socket) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => panic!("remove stale gateway socket: {error}"),
-        }
+    match fs::remove_file(&control_socket) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => panic!("remove stale gateway socket: {error}"),
     }
     let mut gateway = cmd!(env!("CARGO_BIN_EXE_wt-test-agent-tool-gateway"), temp);
     let log = fs::OpenOptions::new()
@@ -26,12 +24,10 @@ pub(crate) fn spawn_gateway(temp: &Path) -> Child {
         .spawn()
         .unwrap();
     let deadline = Instant::now() + Duration::from_secs(5);
-    for socket in [&control_socket] {
-        while !socket.exists() {
-            assert_gateway_running(&mut gateway, &log_path);
-            assert!(Instant::now() < deadline, "gateway socket did not appear");
-            std::thread::sleep(Duration::from_millis(10));
-        }
+    while !control_socket.exists() {
+        assert_gateway_running(&mut gateway, &log_path);
+        assert!(Instant::now() < deadline, "gateway socket did not appear");
+        std::thread::sleep(Duration::from_millis(10));
     }
     std::thread::sleep(Duration::from_millis(100));
     assert_gateway_running(&mut gateway, &log_path);

@@ -16,8 +16,9 @@ wts ── wt-libvirt-kvm ── KVM + QEMU guest agent ── guest
 
 `wts` owns guests. The control plane has no TCP listener. Local
 and remote API bridges send one versioned JSON request over stdio to the
-protected server socket. The protocol carries world resources, generic command execution, a Git author, server information,
-server-owned terminal-pane observations, and streamed creation progress events.
+protected server socket. The protocol carries world resources, a Git author,
+server information, server-owned terminal-pane observations, and streamed
+creation progress events.
 
 ## Crates
 
@@ -46,15 +47,6 @@ window index and name through its authenticated server connection. `wts` owns
 those observations and keeps each world's complete latest snapshot only in
 memory. No live pane observation is registry state.
 
-WT transports bounded command requests to a running guest without interpreting them.
-Controllers own agent runtime installation, supervision, provider adaptation, and
-durable results. They can use `exec_world` to install and start a supervised service
-inside a world. See [ADR 0086](../adr/0086-controller-owned-agent-execution.md).
-
-The public contract is [api/api.ts](../../api/api.ts). WT generates its Rust wire
-types from this TypeScript definition. Consumers clone a pinned WT revision and
-own their client generation and any JSON Schemas they need.
-
 ## Shell playback
 
 `wt shell` owns one SSH/PTY playback connection, reader thread, and `vt100`
@@ -78,8 +70,7 @@ control master, then shows that world's shared Byobu session.
 
 The installer builds one minimal guest image: OS base, SSH, Byobu with a recent
 tmux backend, and WT guest helpers. Worlds that need language toolchains install
-them locally. Agent runtimes, when used, are installed and supervised by their
-controllers through the generic execution API.
+them locally.
 
 Provisioning is intentionally restart-only. WT does not resume an interrupted
 sequence or repair partial guest state. Remove a failed world and create it
@@ -97,5 +88,4 @@ again from the guest image.
 Each registry record is a guest with its resources, backend, disk, and SSH
 endpoint. Agent-tool requests are scoped by resolving the accepted vsock peer
 CID to a currently active WT libvirt domain and deriving the world UUID from
-that domain's name. Controllers own agent messaging and terminal results through
-their runtime's durable outbox; WT does not store or route those messages.
+that domain's name.

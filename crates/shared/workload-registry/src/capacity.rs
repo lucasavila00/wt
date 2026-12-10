@@ -1,3 +1,4 @@
+#![allow(clippy::redundant_field_names)] // diesel::QueryableByName field attrs false-positive on 1.100
 use crate::schema::worlds;
 use crate::{to_i64, to_u64, RegistryError, Resource, Resources};
 use diesel::prelude::*;

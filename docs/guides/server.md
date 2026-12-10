@@ -17,10 +17,6 @@ them inside a world when needed.
 Golden-image rebuilds refresh the minimal guest layer and WT binaries from the
 pinned Ubuntu cloud image.
 
-Controllers install and supervise their agent runtimes through `exec_world`.
-Long-running installation jobs and services must use a guest process supervisor;
-each execution request has a 60-second deadline.
-
 Installation requires a clean checkout: staged, unstaged, and untracked files
 are all rejected before a production build starts. `wts --version`
 prints the package version and full source commit SHA. The same identity is

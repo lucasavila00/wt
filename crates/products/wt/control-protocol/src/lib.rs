@@ -2,7 +2,6 @@
 
 mod capacity;
 mod create;
-mod exec;
 mod pane;
 #[cfg(test)]
 mod rename_tests;
@@ -11,7 +10,6 @@ mod validation;
 
 pub use capacity::{Capacity, CapacityResource};
 pub use create::{validate_create_world_resources, CreateWorld};
-pub use exec::{ExecCommand, ExecOutput};
 pub use pane::{
     PaneCell, PaneColor, PaneFrame, PaneObservation, PaneRender, MAX_PANE_CELL_TEXT_BYTES,
     MAX_PANE_FRAME_CELLS, MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS, MAX_PANE_WINDOW_NAME_BYTES,
@@ -21,7 +19,6 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
 use thiserror::Error;
-use uuid::Uuid;
 pub use validation::{InvalidWorldName, WorldName};
 pub use wt_world::WorldId;
 
@@ -80,12 +77,6 @@ impl ApiProgress {
 #[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ApiRequest {
     pub protocol_version: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub request_id: Option<Uuid>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub request_hash: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expected_server_id: Option<Uuid>,
     #[serde(flatten)]
     pub operation: Operation,
 }
@@ -94,24 +85,6 @@ impl ApiRequest {
     pub fn new(operation: Operation) -> Self {
         Self {
             protocol_version: PROTOCOL_VERSION,
-            request_id: None,
-            request_hash: None,
-            expected_server_id: None,
-            operation,
-        }
-    }
-
-    pub fn with_request_id(
-        operation: Operation,
-        request_id: Uuid,
-        request_hash: String,
-        expected_server_id: Option<Uuid>,
-    ) -> Self {
-        Self {
-            protocol_version: PROTOCOL_VERSION,
-            request_id: Some(request_id),
-            request_hash: Some(request_hash),
-            expected_server_id,
             operation,
         }
     }
@@ -121,7 +94,6 @@ impl ApiRequest {
 #[serde(tag = "operation", rename_all = "snake_case")]
 #[rustfmt::skip]
 pub enum Operation {
-    ExecWorld { world_id: WorldId, command: ExecCommand },
     ServerInfo,
     CreateWorld(CreateWorld),
     ListWorlds,
@@ -138,12 +110,6 @@ pub enum Operation {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ApiResponse {
     pub protocol_version: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub request_id: Option<Uuid>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub server_id: Option<Uuid>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires_at_unix_ms: Option<i64>,
     #[serde(flatten)]
     pub outcome: Outcome,
 }
@@ -152,9 +118,6 @@ impl ApiResponse {
     pub fn ok(response: Response) -> Self {
         Self {
             protocol_version: PROTOCOL_VERSION,
-            request_id: None,
-            server_id: None,
-            expires_at_unix_ms: None,
             outcome: Outcome::Ok {
                 response: Box::new(response),
             },
@@ -164,9 +127,6 @@ impl ApiResponse {
     pub fn error(error: ApiError) -> Self {
         Self {
             protocol_version: PROTOCOL_VERSION,
-            request_id: None,
-            server_id: None,
-            expires_at_unix_ms: None,
             outcome: Outcome::Error { error },
         }
     }
@@ -174,23 +134,8 @@ impl ApiResponse {
     pub fn from_outcome(outcome: Outcome) -> Self {
         Self {
             protocol_version: PROTOCOL_VERSION,
-            request_id: None,
-            server_id: None,
-            expires_at_unix_ms: None,
             outcome,
         }
-    }
-
-    pub fn with_request_metadata(
-        mut self,
-        request_id: Uuid,
-        server_id: Uuid,
-        expires_at_unix_ms: Option<i64>,
-    ) -> Self {
-        self.request_id = Some(request_id);
-        self.server_id = Some(server_id);
-        self.expires_at_unix_ms = expires_at_unix_ms;
-        self
     }
 }
 
@@ -204,9 +149,6 @@ pub enum Outcome {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "response", rename_all = "snake_case")]
 pub enum Response {
-    WorldExecuted {
-        output: ExecOutput,
-    },
     ServerInfo {
         test_server: bool,
         build: BuildIdentity,
@@ -388,7 +330,6 @@ impl ApiError {
 pub enum ErrorCode {
     InvalidRequest,
     UnsupportedProtocol,
-    ServerMismatch,
     Conflict,
     NotFound,
     Capacity,
@@ -399,6 +340,7 @@ pub enum ErrorCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use uuid::Uuid;
 
     #[test]
     fn validates_world_names() {
