@@ -105,18 +105,16 @@ make e2e-tests
 
 ## Manual world test
 
-Choose the `local` context when prompted:
-
 ```bash
-wt new
+wt new WORLD --context local
 wt ls
-ssh WORLD-direct 'wtg help'
+wt exec WORLD -- wtg help
 ssh WORLD
 wt rm WORLD
 ```
 
-`wt new` opens the world Byobu workspace. The `-direct` alias bypasses the
-workspace shell.
+`wt new` opens the world Byobu workspace from a terminal. `wt exec` and the
+`-direct` alias bypass the workspace shell.
 
 ## Reset
 

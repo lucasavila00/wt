@@ -10,9 +10,9 @@ use wt_control_protocol::WorldName;
 
 use crate::git_author::GitAuthor;
 
-const DEFAULT_VCPUS: u32 = 2;
-const DEFAULT_MEMORY_MIB: u64 = 4096;
-const DEFAULT_DISK_GIB: u64 = 32;
+pub(super) const DEFAULT_VCPUS: u32 = 2;
+pub(super) const DEFAULT_MEMORY_MIB: u64 = 4096;
+pub(super) const DEFAULT_DISK_GIB: u64 = 32;
 const LABEL_WIDTH: usize = 16;
 const ADJECTIVES: [&str; 16] = [
     "amber", "brisk", "bright", "calm", "clever", "curious", "eager", "gentle", "happy", "lucky",

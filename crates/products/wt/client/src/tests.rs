@@ -104,7 +104,7 @@ fn parses_ssh_target() {
 #[test]
 fn parses_start_target() {
     let cli = Cli::try_parse_from(["wt", "start", "ars.mt3"]).unwrap();
-    let Command::Start { name } = cli.command else {
+    let Command::Start { name, .. } = cli.command else {
         panic!("expected start command");
     };
     assert_eq!(name, "ars.mt3");
@@ -113,21 +113,151 @@ fn parses_start_target() {
 #[test]
 fn parses_stop_target() {
     let cli = Cli::try_parse_from(["wt", "stop", "ars.mt3"]).unwrap();
-    let Command::Stop { name } = cli.command else {
+    let Command::Stop { name, .. } = cli.command else {
         panic!("expected stop command");
     };
     assert_eq!(name, "ars.mt3");
 }
 
 #[test]
-fn parses_bare_new_as_world_creation() {
-    let cli = Cli::try_parse_from(["wt", "new"]).unwrap();
-    let Command::New = cli.command else {
+fn new_requires_a_world_name() {
+    assert!(Cli::try_parse_from(["wt", "new"]).is_err());
+    assert!(Cli::try_parse_from(["wt", "new", "--user-data", "recipe.yaml"]).is_err());
+}
+
+#[test]
+fn parses_headless_new() {
+    let cli = Cli::try_parse_from([
+        "wt",
+        "new",
+        "scratch",
+        "--context",
+        "lab",
+        "--vcpus",
+        "4",
+        "--memory",
+        "8192",
+        "--disk",
+        "40",
+        "--no-attach",
+        "--json",
+    ])
+    .unwrap();
+    let Command::New {
+        name,
+        context,
+        vcpus,
+        memory,
+        disk,
+        no_attach,
+        json,
+    } = cli.command
+    else {
         panic!("expected new command")
     };
-    assert!(Cli::try_parse_from(["wt", "new", "host"]).is_err());
-    assert!(Cli::try_parse_from(["wt", "new", "--user-data", "recipe.yaml"]).is_err());
-    assert!(Cli::try_parse_from(["wt", "new", "sandbox"]).is_err());
+    assert_eq!(name, "scratch");
+    assert_eq!(context.as_deref(), Some("lab"));
+    assert_eq!((vcpus, memory, disk), (Some(4), Some(8192), Some(40)));
+    assert!(no_attach && json);
+}
+
+#[test]
+fn parses_exec_command_after_separator() {
+    let cli = Cli::try_parse_from([
+        "wt",
+        "exec",
+        "-t",
+        "--cwd",
+        "~/repo",
+        "--env",
+        "A=1",
+        "lab.scratch",
+        "--",
+        "make",
+        "-j",
+        "4",
+    ])
+    .unwrap();
+    let Command::Exec {
+        tty,
+        cwd,
+        env,
+        name,
+        command,
+    } = cli.command
+    else {
+        panic!("expected exec command")
+    };
+    assert!(tty);
+    assert_eq!(cwd.as_deref(), Some("~/repo"));
+    assert_eq!(env, [("A".to_owned(), "1".to_owned())]);
+    assert_eq!(name, "lab.scratch");
+    assert_eq!(command, ["make", "-j", "4"]);
+    assert!(Cli::try_parse_from(["wt", "exec", "lab.scratch"]).is_err());
+    assert!(Cli::try_parse_from(["wt", "exec", "--env", "1=x", "w", "--", "true"]).is_err());
+}
+
+#[test]
+fn parses_copy_sources_and_destination() {
+    let cli = Cli::try_parse_from(["wt", "cp", "-r", "a", "b", "w:dir/"]).unwrap();
+    let Command::Cp { recursive, paths } = cli.command else {
+        panic!("expected cp command")
+    };
+    assert!(recursive);
+    assert_eq!(paths, ["a", "b", "w:dir/"]);
+    assert!(Cli::try_parse_from(["wt", "cp", "a"]).is_err());
+}
+
+#[test]
+fn serializes_world_json() {
+    let mut running = item("lab", "scratch", WorldStatus::Running);
+    running.world.world_id = Uuid::nil().into();
+    running.world.guest_ip = Some("192.0.2.10".to_owned());
+    running.world.ssh = Some(SshAccess {
+        user: "wt".to_owned(),
+        host: "192.0.2.10".to_owned(),
+        port: 22,
+        host_keys: vec!["ssh-ed25519 AAAATEST".to_owned()],
+    });
+    let mut stopped = item("lab", "idle", WorldStatus::Stopped);
+    stopped.world.world_id = Uuid::nil().into();
+    stopped.world.last_error = Some("guest stopped".to_owned());
+    let worlds = [
+        world_json(&running.context, &running.world, Some(1_610_612_736)),
+        world_json(&stopped.context, &stopped.world, None),
+    ];
+    insta::assert_snapshot!(serde_json::to_string_pretty(&worlds).unwrap(), @r#"
+    [
+      {
+        "context": "lab",
+        "name": "scratch",
+        "target": "lab.scratch",
+        "world_id": "00000000-0000-0000-0000-000000000000",
+        "status": "running",
+        "vcpus": 2,
+        "memory_mib": 4096,
+        "disk_gib": 32,
+        "disk_usage_bytes": 1610612736,
+        "guest_ip": "192.0.2.10",
+        "last_error": null,
+        "ssh_alias": "lab.scratch-direct"
+      },
+      {
+        "context": "lab",
+        "name": "idle",
+        "target": "lab.idle",
+        "world_id": "00000000-0000-0000-0000-000000000000",
+        "status": "stopped",
+        "vcpus": 2,
+        "memory_mib": 4096,
+        "disk_gib": 32,
+        "disk_usage_bytes": null,
+        "guest_ip": null,
+        "last_error": "guest stopped",
+        "ssh_alias": null
+      }
+    ]
+    "#);
 }
 
 #[test]

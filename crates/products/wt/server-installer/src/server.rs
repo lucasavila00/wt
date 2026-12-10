@@ -92,7 +92,7 @@ fn phase_message(message: &str) -> String {
 
 fn success_message(input_path: &Path) -> String {
     format!(
-        "WT server is ready.\nConfig: {}\nService started: wts\nNext: configure a WT client, then run `wt new`.",
+        "WT server is ready.\nConfig: {}\nService started: wts\nNext: configure a WT client, then run `wt new NAME`.",
         input_path.display()
     )
 }
