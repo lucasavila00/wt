@@ -91,7 +91,5 @@ fn world_run_epochs_reject_stale_and_inactive_pane_reports() {
             .ok
     );
     let authorized = gateway.authorize(&request, world_id).unwrap();
-    gateway
-        .store_pane_observations(&[], &authorized)
-        .unwrap();
+    gateway.store_pane_observations(&[], &authorized).unwrap();
 }

@@ -398,9 +398,7 @@ mod tests {
             },
             Duration::from_secs(1),
             HostConfig {
-                agent_tools: crate::AgentToolsConfig {
-                    vsock_port: 18017,
-                },
+                agent_tools: crate::AgentToolsConfig { vsock_port: 18017 },
             },
         )
         .unwrap();

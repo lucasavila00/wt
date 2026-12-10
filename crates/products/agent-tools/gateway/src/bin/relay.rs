@@ -8,8 +8,8 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 use wt_agent_tool_gateway::{
     read_json_line, resolve_vsock_port, valid_byobu_pane_id, valid_byobu_tmux_session,
-    validate_pane_observations, write_json_line, ClientOperation, PaneObservation, TransportRequest,
-    TransportResponse, VsockStream,
+    validate_pane_observations, write_json_line, ClientOperation, PaneObservation,
+    TransportRequest, TransportResponse, VsockStream,
 };
 use wt_control_protocol::{
     PaneCell, PaneColor, PaneFrame, MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS,

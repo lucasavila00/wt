@@ -91,32 +91,8 @@ test "$(tmux display-message -p -t wt-host '#{pane_id}')" = "$pane_id""#,
     run_guest(
         &harness,
         &name,
-        concat!(
-            "set -eu; ",
-            "git clone https://local.test/acme/widget.git /home/wt/project; ",
-            "cd /home/wt/project; git switch -c wt/guest-gateway; ",
-            "printf 'guest gateway\\n' >> README.md; git commit -am 'guest gateway'; ",
-            "git push -u origin wt/guest-gateway; ",
-            "git switch -c outside; printf 'outside\\n' >> README.md; git commit -am outside; ",
-            "! git push origin outside; git tag outside; ! git push origin refs/tags/outside"
-        ),
-        "use scoped Git gateway",
-    );
-    assert_ref(&harness.git.repository, "refs/heads/wt/guest-gateway", true);
-    assert_ref(&harness.git.repository, "refs/heads/outside", false);
-    assert_ref(&harness.git.repository, "refs/tags/outside", false);
-
-    run_guest(
-        &harness,
-        &name,
         "set -eu; test \"$(findmnt --noheadings --output SOURCE,FSTYPE --mountpoint /run/wt-ssh-authorized-keys | awk 'NR == 1 { print $1 \" \" $2 }')\" = 'wt-ssh-authorized-keys virtiofs'; test -s /run/wt-ssh-authorized-keys/authorized_keys",
         "verify SSH authorized-keys share",
-    );
-    run_guest(
-        &harness,
-        &name,
-        r#"test "$(wtg tools '{"command":{"action":"report_wt_tool_issue","description":"KVM guest fixture"}}')" = '{"type":"confirmation","data":"Recorded wtg tools report for this world."}'"#,
-        "use agent tool gateway",
     );
 
     let stopped = timings.run("stop guest", || harness.shutdown(created.world_id));
@@ -127,7 +103,7 @@ test "$(tmux display-message -p -t wt-host '#{pane_id}')" = "$pane_id""#,
     run_guest(
         &harness,
         &name,
-        "set -eu; git -C /home/wt/project fetch origin; test -S /run/wt-agent-tool-gateway/gateway.sock; systemctl is-active --quiet wt-agent-tool-gateway-relay.service",
+        "set -eu; test -S /run/wt-agent-tool-gateway/gateway.sock; systemctl is-active --quiet wt-agent-tool-gateway-relay.service",
         "verify guest persistence after restart",
     );
 
@@ -135,7 +111,7 @@ test "$(tmux display-message -p -t wt-host '#{pane_id}')" = "$pane_id""#,
     run_guest(
         &harness,
         &name,
-        "git -C /home/wt/project fetch origin",
+        "set -eu; test -S /run/wt-agent-tool-gateway/gateway.sock; systemctl is-active --quiet wt-agent-tool-gateway-relay.service",
         "verify gateway reconnection",
     );
 
@@ -143,19 +119,5 @@ test "$(tmux display-message -p -t wt-host '#{pane_id}')" = "$pane_id""#,
     assert_eq!(
         count_disks(&harness.config.libvirt.worlds_dir),
         harness.initial_disks
-    );
-}
-
-fn assert_ref(repository: &std::path::Path, reference: &str, expected: bool) {
-    let status = std::process::Command::new("git")
-        .args(["--git-dir"])
-        .arg(repository)
-        .args(["show-ref", "--verify", "--quiet", reference])
-        .status()
-        .unwrap();
-    assert_eq!(
-        status.success(),
-        expected,
-        "unexpected state for {reference}"
     );
 }

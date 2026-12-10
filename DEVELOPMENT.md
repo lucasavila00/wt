@@ -67,30 +67,13 @@ continuing; server installation rejects any other effective identity.
 
 ## Install the server
 
-The development config enables GitHub access for the world gateway. Create its
-token file without putting the value in shell history:
-
-```bash
-install -d -m 0700 ~/.config/wt/credentials
-touch ~/.config/wt/credentials/github.token
-chmod 0600 ~/.config/wt/credentials/github.token
-${EDITOR:-vi} ~/.config/wt/credentials/github.token
-```
-
-Use a classic personal access token with the `repo` scope. The SSH key in
-`examples/server-config/wt-server.development.toml` must have repository access,
-and its public key and `~/.ssh/known_hosts` must exist. The private key must be
-mode `0600`; the public files may be `0600` or `0644`.
-
-Review the config, then install from an interactive terminal:
+Review the development config, then install from an interactive terminal:
 
 ```bash
 scripts/install-server --config examples/server-config/wt-server.development.toml
-scripts/install-git-server --config examples/git-proxy-config/wt-git-proxy.development.toml
 ```
 
-If the key is encrypted, the installer asks for its existing passphrase. If
-setup changes group membership, log out, reconnect, and rerun the command.
+If setup changes group membership, log out, reconnect, and rerun the command.
 
 ## Install the client
 
@@ -152,11 +135,10 @@ make clear
 ```
 
 This destroys `wt-*` domains and removes worlds, the server database, generated
-runtime configuration, and generated SSH inventory. It
-keeps verified golden images, installed services and provider credentials,
-source credential files, and downloaded image and package artifacts. Rerun
+runtime configuration, and generated SSH inventory. It keeps verified golden
+images, installed services, and downloaded image and package artifacts. Rerun
 `scripts/install-server --config PATH` afterward.
 
 Use `make nuke` for a full teardown, including installed golden images,
-services and credentials, and downloaded artifacts. Neither target removes
-source credential files or uninstalls packages and binaries.
+services, and downloaded artifacts. Neither target uninstalls packages and
+binaries.

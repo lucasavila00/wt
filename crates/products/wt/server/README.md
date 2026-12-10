@@ -13,7 +13,7 @@ does not cancel world provisioning.
 
 - Create, list, get, start, stop, and delete operations for guests.
 - Guest lifecycle dispatch.
-- In-process Git and provider gateway service.
+- In-process pane-observation gateway service.
 - SSH authorized-key publication.
 - SQLite world, capacity, and disk registry.
 - In-memory coordination of concurrent world operations.

@@ -52,10 +52,6 @@ make e2e-tests KVM_INSTALL_CONFIG=/path/to/install-input.toml
 
 ## KVM test host
 
-`make e2e-tests` creates disposable provider credentials and a placeholder
-Codex fixture under `~/.config/wt/kvm-test`. `test_server = true` never reads
-the active `~/.codex/auth.json` or sessions.
-
 Run the destructive installed-server flow:
 
 ```bash
@@ -63,9 +59,8 @@ make e2e-tests
 ```
 
 The KVM suite creates worlds through the API and through `wt shell`. It verifies
-the golden image development tools, Byobu, scoped Git traffic, agent tools, Codex
-session/auth sharing, stop/start persistence, gateway restart, vsock peer
-identity, and cleanup.
+the golden image development tools, Byobu, pane observation, stop/start
+persistence, gateway restart, vsock peer identity, and cleanup.
 
 Installation, image rebuild, `make clear`, and `make nuke` cannot run
 concurrently with KVM E2E.

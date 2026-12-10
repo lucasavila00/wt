@@ -13,8 +13,8 @@ operator recipe.
 
 `wt-server-installer` builds one guest image from the pinned Ubuntu source
 inside a temporary KVM guest. The final image contains Git, OpenSSH, QEMU guest
-support, Byobu, tmux, Codex, and WT's guest and gateway helpers. Build-only
-packages and bootstrap state are removed before publication.
+support, Byobu, tmux, and WT's guest and gateway helpers. Build-only packages
+and bootstrap state are removed before publication.
 
 The image has a provenance manifest and checksum that cover the static WT guest
 binaries. The provider rejects a world disk smaller than its template, then
@@ -23,9 +23,9 @@ replacement affects only new worlds; old generations remain available to
 existing world overlays.
 
 The image owns `wt:wt` at UID/GID `1001:1001`, `/home/wt`, the shared Byobu/tmux
-profile, and the static agent-tool and Codex-integration executables.
-Provisioning validates that foundation and applies only world-specific SSH,
-Git, gateway, and Codex state.
+profile, and the static guest executables. Provisioning validates that
+foundation and applies only world-specific SSH, Git author, and vsock gateway
+state.
 
 Every image includes current Rust/Cargo, Go, Python/uv, Node.js/nvm, build
 tools, CLI utilities including ShellCheck, and Docker/Compose. The finalized
@@ -52,18 +52,16 @@ identity, or partial libvirt state fail closed.
 ## Full KVM E2E
 
 Full KVM E2E requires a host with the full KVM and libvirt prerequisites. Every
-run uses `make clear` with the isolated test Codex sessions path, removes WT
-worlds and runtime state, installs the E2E server from the current checkout
-into the ordinary host paths, and leaves that marked test server installed. It
-never reads or changes active Codex credentials or sessions. The Ubuntu source,
-verified golden image, downloads, Cargo artifacts, and build caches remain
-available. Image preparation rebuilds only when current provenance does not
-match the cache.
+run uses `make clear`, removes WT worlds and runtime state, installs the E2E
+server from the current checkout into the ordinary host paths, and leaves that
+marked test server installed. The Ubuntu source, verified golden image,
+downloads, Cargo artifacts, and build caches remain available. Image preparation
+rebuilds only when current provenance does not match the cache.
 
 The E2E host is a disposable environment with no production workload. Both
 runtime cleanup and full server removal are safe there; the normal test path
 uses the narrower cleanup so verified images and downloads can be reused.
 
-Individual harnesses use temporary ports, databases, provider fixtures,
-and disposable world overlays for deterministic test state. Installation,
-image rebuild, reset, and another E2E run cannot execute concurrently.
+Individual harnesses use temporary ports, databases, and disposable world
+overlays for deterministic test state. Installation, image rebuild, reset, and
+another E2E run cannot execute concurrently.

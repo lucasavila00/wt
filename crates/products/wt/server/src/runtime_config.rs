@@ -281,11 +281,7 @@ binary_dir = "/usr/local/bin"
             "readiness_timeout_seconds = 900\nfallback = true"
         ))
         .is_err());
-        assert!(parse(&VALID.replace(
-            "[agent_tools]",
-            "[agent_tools]\nunknown = true"
-        ))
-        .is_err());
+        assert!(parse(&VALID.replace("[agent_tools]", "[agent_tools]\nunknown = true")).is_err());
     }
 
     #[test]
@@ -299,11 +295,7 @@ binary_dir = "/usr/local/bin"
             "readiness_timeout_seconds = 0"
         ))
         .is_err());
-        assert!(parse(&VALID.replace(
-            "[agent_tools]",
-            "[agent_tools]\nvsock_port = 0"
-        ))
-        .is_err());
+        assert!(parse(&VALID.replace("[agent_tools]", "[agent_tools]\nvsock_port = 0")).is_err());
         assert!(parse(&VALID.replace(
             "path = \"/var/lib/wt/images/host.qcow2\"",
             "path = \"/var/lib/wt/images/host.qcow2\"\nsource_url = \"https://example.com/img\""

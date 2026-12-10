@@ -7,14 +7,11 @@ wt client
                                       └─ wts
                                           ├─ registry and capacity
                                           ├─ guest lifecycle
-                                          ├─ Git and provider gateway
+                                          ├─ pane-observation gateway
                                           └─ shared-file publication
 
 wts ── wt-libvirt-kvm ── KVM + QEMU guest agent ── guest
                                                   └─ wtg
-
-standalone Git client
-  └─ OpenSSH forced command ── wt-git-proxy ── SSH Git upstream
 ```
 
 `wts` owns guests. The control plane has no TCP listener. Local
@@ -27,21 +24,16 @@ server-owned terminal-pane observations, and streamed creation progress events.
 | Scope | Crates |
 |-------|--------|
 | WT | `wt-client`, `wt-control-protocol`, `wt-server`, `wt-guest`, `wt-server-installer` |
-| Agent tool gateway | `wt-agent-tool-gateway`, `wtg tools` |
-| Standalone Git proxy | `wt-git-proxy`, `wt-git-proxy-installer` |
-| Shared | `wt-libvirt-kvm`, `wt-workload-registry`, `wt-git-smart-protocol`, `wt-installer-support` |
+| Agent tool gateway | `wt-agent-tool-gateway` |
+| Shared | `wt-libvirt-kvm`, `wt-workload-registry`, `wt-installer-support`, `wt-world` |
 | Tests | `wt-end-to-end-tests` |
 
 Installed WT executables are named by runtime: `wt` is the client, `wts` is
 the server runtime, and `wtg` is the guest runtime. Crates retain narrower
 internal ownership boundaries and do not each produce an installed program.
 
-`wt-git-smart-protocol` contains the Git protocol bridge and branch write
-policy shared by the WT gateway and standalone proxy. `wt-git-proxy` is
-released from this workspace but is not part of `wts` or a WT guest.
-
 `wt-installer-support` contains host file, command runner, and SSH credential
-handling shared by the regular WT and standalone Git proxy installers.
+handling shared by WT installers.
 
 `wt-guest` owns guest lifecycle and the fixed guest identity. Its server-side
 runtime calls image-installed helpers for SSH access, Git author transfer,
