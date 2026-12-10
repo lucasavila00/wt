@@ -75,6 +75,9 @@ mkdir -p ~/.wt
 cp examples/client-config/wt.development.toml ~/.wt/config.toml
 ```
 
+For the `local` context on the server itself, join the `wt` group once and
+log in again: `sudo usermod -aG wt "$USER"`.
+
 The client needs at least one regular public key in `~/.ssh/*.pub`. When the
 main SSH configuration is absent, `wt sync` creates it with the managed
 inventory include. It reports the required manual change instead of modifying

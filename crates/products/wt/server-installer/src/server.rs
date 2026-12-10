@@ -314,7 +314,7 @@ Environment={}\n\
 ExecStart={} serve\n\
 Restart=on-failure\n\
 RuntimeDirectory=wt\n\
-RuntimeDirectoryMode=0700\n\
+RuntimeDirectoryMode=0750\n\
 UMask=0077\n\
 \n\
 [Install]\n\

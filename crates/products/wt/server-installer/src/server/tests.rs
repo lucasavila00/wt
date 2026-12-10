@@ -83,7 +83,7 @@ binary_dir = "/opt/wt bin"
     .unwrap();
     let server = input.materialize();
     let unit = String::from_utf8(server_service(&server)).unwrap();
-    insta::assert_snapshot!(unit, @r###"
+    insta::assert_snapshot!(unit, @r#"
     [Unit]
     Description=WT server daemon
     Wants=network-online.target
@@ -98,10 +98,10 @@ binary_dir = "/opt/wt bin"
     ExecStart="/opt/wt bin/wts" serve
     Restart=on-failure
     RuntimeDirectory=wt
-    RuntimeDirectoryMode=0700
+    RuntimeDirectoryMode=0750
     UMask=0077
 
     [Install]
     WantedBy=multi-user.target
-    "###);
+    "#);
 }

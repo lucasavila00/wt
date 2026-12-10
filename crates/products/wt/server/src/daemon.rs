@@ -34,7 +34,7 @@ fn daemon_connection_error(socket_path: &Path, error: std::io::Error) -> anyhow:
         ),
         std::io::ErrorKind::PermissionDenied => anyhow::anyhow!(
             "permission denied connecting to wt-server daemon at {path}: {error}\n\
-             run the command as the user that owns wts.service and {path}"
+             run it as the `wt` user or a member of the `wt` group (`sudo usermod -aG wt $USER`, then log in again)"
         ),
         _ => anyhow::Error::new(error).context(format!("connect to wt-server daemon at {path}")),
     }
@@ -47,7 +47,8 @@ pub fn serve(
     prepare_socket_path(socket_path)?;
     let listener = UnixListener::bind(socket_path)
         .with_context(|| format!("bind control socket {}", socket_path.display()))?;
-    fs::set_permissions(socket_path, fs::Permissions::from_mode(0o600))
+    // Members of the `wt` group may use a local context; nobody else.
+    fs::set_permissions(socket_path, fs::Permissions::from_mode(0o660))
         .context("set control socket permissions")?;
     let _socket = SocketGuard(socket_path.to_owned());
     let handler = Arc::new(handler);

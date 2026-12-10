@@ -19,8 +19,10 @@ kind = "bare_metal_ssh"
 host = "wt-server"
 ```
 
-A local context runs `wts api`. An SSH context runs it through the named
-OpenSSH host. Use `CONTEXT.WORLD` explicitly; a short name works only when it
+A local context runs `wts api` on the workstation itself. Its control socket
+accepts the `wt` user and members of the `wt` group, so add your account once
+with `sudo usermod -aG wt $USER` and log in again. An SSH context runs
+`wts api` through the named OpenSSH host. Use `CONTEXT.WORLD` explicitly; a short name works only when it
 is unique across every context. World names cannot end in `-direct`, which is
 reserved for managed SSH.
 
