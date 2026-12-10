@@ -7,12 +7,10 @@
     "npm": "11.17.0"
   },
   "workspaces": [
-    "api",
     "crates/products/agent-tools/tools/typescript"
   ],
   "scripts": {
-    "check:typescript": "npm run check --workspaces",
-    "generate:api": "npm run generate --workspace @wt/api-contract"
+    "check:typescript": "npm run check --workspaces"
   },
   "devDependencies": {
     "prettier": "3.6.2",
