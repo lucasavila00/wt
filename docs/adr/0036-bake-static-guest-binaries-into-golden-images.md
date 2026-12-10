@@ -4,12 +4,11 @@
 
 ## Problem
 
-World provisioning copied four immutable musl executables into every new guest:
-the agent-tool relay, Git remote helper, `wtg tools`, and Codex integration.
-Those files were sent as base64 data through synchronous QEMU guest-agent RPCs
-in 48 KiB chunks. The transfer and installation took approximately 18.6 seconds
-even though the files were already built and every world started from a golden
-image.
+World provisioning copied immutable musl guest executables into every new
+guest. Those files were sent as base64 data through synchronous QEMU guest-agent
+RPCs in 48 KiB chunks. The transfer and installation took approximately 18.6
+seconds even though the files were already built and every world started from a
+golden image.
 
 Larger RPC chunks reduce the call count, but retain avoidable work in the
 creation path and proved unreliable on the supported host stack. The
@@ -17,15 +16,13 @@ executables change with a WT release, not with an individual world.
 
 ## Decision
 
-Build and validate the four static executables before preparing the host
+Build and validate the static guest executables before preparing the host
 image. Install them root-owned with mode 0755, and verify their metadata and
-contents before publishing the image. Install and verify the Codex integration entrypoints
-while building the image so their fixed topology is part of the same contract.
+contents before publishing the image.
 
 World provisioning transfers only mutable, world-specific data: SSH access,
-Git identity, gateway grant and provider configuration, the vsock port, and
-Codex mount state. It invokes image-owned helpers and does not replace
-executables.
+Git identity, and the vsock port. It invokes image-owned helpers and does not
+replace executables.
 
 A change to any static guest executable produces a new image generation.
 Existing world overlays retain their original generation. Image-only build and

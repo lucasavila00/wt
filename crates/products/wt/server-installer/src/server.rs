@@ -5,31 +5,18 @@ pub(crate) use validation::{prepare_e2e, validate, validate_e2e};
 
 use crate::host;
 use crate::image;
-use crate::install_input::{
-    serialize_capacity_config, serialize_server_config, AgentToolsProviderInstallConfig,
-    InstallInput,
-};
+use crate::install_input::{serialize_capacity_config, serialize_server_config, InstallInput};
 use anyhow::{bail, Context, Result};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
-#[cfg(test)]
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use wt_installer_support::cmd;
-#[cfg(test)]
-use wt_installer_support::validate_passphrase;
-use wt_installer_support::{
-    prepare_ssh_credentials, read_owned_file, require_root_file, sudo_install, sudo_move,
-    temporary_credential, validate_ssh_files, PassphrasePrompt, Runner, SshCredentialInput,
-    TerminalPassphrasePrompt,
-};
+use wt_installer_support::{require_root_file, sudo_install, sudo_move, Runner};
 use wt_server::{ServerConfig, SERVER_CONFIG_PATH, SERVER_GROUP, SERVER_HOME, SERVER_USER};
 use wt_workload_registry::{CapacityConfig, CAPACITY_CONFIG_PATH};
-#[cfg(test)]
-use zeroize::Zeroizing;
 
 const SERVER_SERVICE_PATH: &str = "/etc/systemd/system/wts.service";
-const CREDENTIAL_DIRECTORY: &str = "/etc/credstore.encrypted";
+
 pub(crate) fn install(runner: &impl Runner, input_path: &Path) -> Result<()> {
     phase("Validating the installation");
     require_server_user()?;
@@ -38,10 +25,6 @@ pub(crate) fn install(runner: &impl Runner, input_path: &Path) -> Result<()> {
     require_installed_config_compatible(input_path, &server)?;
     require_installed_capacity_compatible(input_path, &input.capacity)?;
     let replace_runtime = !Path::new(SERVER_CONFIG_PATH).exists();
-
-    phase("Preparing Git provider credentials");
-    let prompt = TerminalPassphrasePrompt::new(ssh_key_passphrase_context);
-    let credentials = prepare_agent_tools_credentials(runner, &prompt, &input)?;
 
     phase("Preparing host state");
     prepare_host(runner, &server)?;
@@ -55,13 +38,12 @@ pub(crate) fn install(runner: &impl Runner, input_path: &Path) -> Result<()> {
     phase("Installing WT binaries");
     binaries::install(runner, &server)?;
 
-    phase("Installing configuration and credentials");
+    phase("Installing configuration");
     install_server_config(runner, input_path, &server, &server_bytes)?;
     install_capacity_config(runner, input_path, &input.capacity)?;
-    install_agent_tools_credentials(runner, &credentials)?;
 
     phase("Starting WT services");
-    install_services(runner, &input, &server, replace_runtime)?;
+    install_services(runner, &server, replace_runtime)?;
     println!("\n{}", success_message(input_path));
     Ok(())
 }
@@ -99,88 +81,6 @@ fn load_install_input(path: &Path) -> Result<(InstallInput, ServerConfig, Vec<u8
     let server = input.materialize();
     let server_bytes = serialize_server_config(&server).map_err(anyhow::Error::msg)?;
     Ok((input, server, server_bytes))
-}
-
-struct PreparedProviderCredentials {
-    kind: &'static str,
-    api_token: tempfile::NamedTempFile,
-    private_key: tempfile::NamedTempFile,
-}
-
-fn validate_agent_tools_files(input: &InstallInput) -> Result<()> {
-    for (kind, provider) in input.agent_tools.providers() {
-        let token = read_owned_file(
-            &provider.api_token_file,
-            true,
-            &format!("agent_tools.{kind}.api_token_file"),
-        )?;
-        if token.iter().all(u8::is_ascii_whitespace) {
-            bail!("agent_tools.{kind}.api_token_file must not be empty");
-        }
-        validate_ssh_files(&provider_ssh_input(kind, provider))?;
-    }
-    Ok(())
-}
-
-fn prepare_agent_tools_credentials(
-    runner: &impl Runner,
-    prompt: &impl PassphrasePrompt,
-    input: &InstallInput,
-) -> Result<Vec<PreparedProviderCredentials>> {
-    validate_agent_tools_files(input)?;
-    input
-        .agent_tools
-        .providers()
-        .map(|(kind, provider)| prepare_provider_credentials(runner, prompt, kind, provider))
-        .collect()
-}
-
-fn prepare_provider_credentials(
-    runner: &impl Runner,
-    prompt: &impl PassphrasePrompt,
-    kind: &'static str,
-    provider: &AgentToolsProviderInstallConfig,
-) -> Result<PreparedProviderCredentials> {
-    let api_token = temporary_credential(&read_owned_file(
-        &provider.api_token_file,
-        true,
-        &format!("agent_tools.{kind}.api_token_file"),
-    )?)?;
-    let ssh = prepare_ssh_credentials(runner, prompt, &provider_ssh_input(kind, provider))?;
-    Ok(PreparedProviderCredentials {
-        kind,
-        api_token,
-        private_key: ssh.private_key,
-    })
-}
-
-fn provider_ssh_input<'a>(
-    kind: &'a str,
-    provider: &'a AgentToolsProviderInstallConfig,
-) -> SshCredentialInput<'a> {
-    SshCredentialInput {
-        name: kind,
-        host: &provider.host,
-        private_key_file: &provider.ssh_private_key_file,
-        public_key_file: Some(&provider.ssh_public_key_file),
-        known_hosts_file: None,
-    }
-}
-
-fn ssh_key_passphrase_context(kind: &str, path: &Path) -> String {
-    let provider = match kind {
-        "github" => "GitHub",
-        "gitlab" => "GitLab",
-        _ => kind,
-    };
-    format!(
-        "{provider} SSH key is passphrase-protected\n\n\
-Key: {}\n\
-WT needs an unlocked copy so the local agent tool gateway can fetch and push.\n\
-The original key will not be changed. WT verifies the key pair, encrypts the\n\
-unlocked copy as a systemd credential, and removes the temporary copy.",
-        path.display()
-    )
 }
 
 fn phase(message: &str) {
@@ -327,64 +227,8 @@ fn install_capacity_config(
     require_root_file(path, 0o644)
 }
 
-fn install_agent_tools_credentials(
-    runner: &impl Runner,
-    providers: &[PreparedProviderCredentials],
-) -> Result<()> {
-    runner.run(
-        cmd!(
-            "sudo",
-            "install",
-            "-d",
-            "-o",
-            "root",
-            "-g",
-            "root",
-            "-m",
-            "0700",
-            CREDENTIAL_DIRECTORY,
-        ),
-        "create encrypted credential directory",
-    )?;
-    runner.run(
-        cmd!("sudo", "systemd-creds", "setup"),
-        "initialize systemd credential encryption",
-    )?;
-    for provider in providers {
-        for (suffix, source) in [
-            ("api-token", provider.api_token.path()),
-            ("ssh-private-key", provider.private_key.path()),
-        ] {
-            let credential = format!("{}-{suffix}", provider.kind);
-            let destination = Path::new(CREDENTIAL_DIRECTORY).join(format!("wts-{credential}"));
-            let temporary = destination.with_extension("wt-new");
-            if temporary.exists() {
-                bail!(
-                    "stale credential install file exists: {}",
-                    temporary.display()
-                );
-            }
-            runner.run(
-                cmd!(
-                    "sudo",
-                    "systemd-creds",
-                    "encrypt",
-                    "--with-key=host",
-                    format!("--name={credential}"),
-                    source,
-                    &temporary,
-                ),
-                &format!("encrypt {credential}"),
-            )?;
-            sudo_move(runner, &temporary, &destination)?;
-        }
-    }
-    Ok(())
-}
-
 fn install_services(
     runner: &impl Runner,
-    input: &InstallInput,
     server: &ServerConfig,
     replace_runtime: bool,
 ) -> Result<()> {
@@ -393,7 +237,7 @@ fn install_services(
         runner,
         "wts",
         Path::new(SERVER_SERVICE_PATH),
-        &server_service(input, server),
+        &server_service(server),
         replace_runtime,
     )?;
     runner.run(
@@ -503,17 +347,8 @@ fn service_unit_needs_replacement(
     )
 }
 
-fn server_service(input: &InstallInput, server: &ServerConfig) -> Vec<u8> {
+fn server_service(server: &ServerConfig) -> Vec<u8> {
     let executable = server.install.binary_dir.join("wts");
-    let mut credentials = String::new();
-    for (kind, _) in input.agent_tools.providers() {
-        for suffix in ["api-token", "ssh-private-key"] {
-            let id = format!("{kind}-{suffix}");
-            credentials.push_str(&format!(
-                "LoadCredentialEncrypted={id}:{CREDENTIAL_DIRECTORY}/wts-{id}\n"
-            ));
-        }
-    }
     format!(
         "[Unit]\n\
 Description=WT server daemon\n\
@@ -526,7 +361,6 @@ User={}\n\
 Group={}\n\
 Environment={}\n\
 Environment={}\n\
-{}\n\
 ExecStart={} serve\n\
 Restart=on-failure\n\
 RuntimeDirectory=wt\n\
@@ -543,7 +377,6 @@ WantedBy=multi-user.target\n",
             wt_server::AGENT_TOOL_VSOCK_PORT_ENV,
             server.agent_tools.vsock_port
         )),
-        credentials.trim_end(),
         systemd_quote(&executable.display().to_string()),
     )
     .into_bytes()

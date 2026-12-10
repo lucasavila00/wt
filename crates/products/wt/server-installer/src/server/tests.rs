@@ -1,15 +1,5 @@
 use super::*;
 
-struct CapturedRunner;
-
-impl Runner for CapturedRunner {
-    fn output(&self, mut command: std::process::Command) -> Result<std::process::Output> {
-        Ok(command.output()?)
-    }
-}
-
-struct FixedPassphrase(&'static str);
-
 struct FailedRunner;
 
 impl Runner for FailedRunner {
@@ -18,92 +8,6 @@ impl Runner for FailedRunner {
             .args(["-c", "printf 'unit does not exist' >&2; exit 1"])
             .output()?)
     }
-}
-
-impl PassphrasePrompt for FixedPassphrase {
-    fn read(
-        &self,
-        _kind: &str,
-        _path: &Path,
-        _private_key: &ssh_key::PrivateKey,
-    ) -> Result<Zeroizing<String>> {
-        Ok(Zeroizing::new(self.0.to_owned()))
-    }
-}
-
-fn provider_config(temp: &Path, passphrase: &str) -> AgentToolsProviderInstallConfig {
-    let private = temp.join("id_ed25519");
-    let output = cmd!(
-        "ssh-keygen",
-        "-q",
-        "-t",
-        "ed25519",
-        "-N",
-        passphrase,
-        "-f",
-        &private,
-    )
-    .output()
-    .unwrap();
-    assert!(output.status.success());
-    let public = private.with_extension("pub");
-    let token = temp.join("token");
-    fs::write(&token, "test-token\n").unwrap();
-    fs::set_permissions(&token, fs::Permissions::from_mode(0o600)).unwrap();
-    AgentToolsProviderInstallConfig {
-        host: "github.com".to_owned(),
-        api_token_file: token,
-        ssh_private_key_file: private,
-        ssh_public_key_file: public,
-    }
-}
-
-#[test]
-fn provider_credentials_are_validated_and_unlocked() {
-    let temp = tempfile::tempdir().unwrap();
-    let provider = provider_config(temp.path(), "");
-    let prepared = prepare_provider_credentials(
-        &CapturedRunner,
-        &FixedPassphrase("unused"),
-        "github",
-        &provider,
-    )
-    .unwrap();
-    let prepared = ssh_key::PrivateKey::read_openssh_file(prepared.private_key.path()).unwrap();
-    assert!(!prepared.is_encrypted());
-}
-
-#[test]
-fn encrypted_provider_key_is_unlocked_without_modifying_the_source() {
-    let temp = tempfile::tempdir().unwrap();
-    let provider = provider_config(temp.path(), "correct horse battery staple");
-    let original = fs::read(&provider.ssh_private_key_file).unwrap();
-    let encrypted = ssh_key::PrivateKey::from_openssh(&original).unwrap();
-    assert!(encrypted.is_encrypted());
-    assert_eq!(
-        validate_passphrase(&encrypted, "wrong passphrase"),
-        Err("That passphrase did not unlock this SSH key. Try again.")
-    );
-    assert_eq!(
-        validate_passphrase(&encrypted, "correct horse battery staple"),
-        Ok(())
-    );
-
-    let prepared = prepare_provider_credentials(
-        &CapturedRunner,
-        &FixedPassphrase("correct horse battery staple"),
-        "github",
-        &provider,
-    )
-    .unwrap();
-
-    assert_eq!(fs::read(&provider.ssh_private_key_file).unwrap(), original);
-    let prepared = ssh_key::PrivateKey::read_openssh_file(prepared.private_key.path()).unwrap();
-    assert!(!prepared.is_encrypted());
-    assert_eq!(
-        prepared.public_key().key_data(),
-        encrypted.public_key().key_data()
-    );
 }
 
 #[test]
@@ -123,37 +27,13 @@ fn absent_obsolete_units_are_already_disabled() {
 
 #[test]
 fn setup_messages_explain_the_operation() {
-    insta::assert_snapshot!(
-        ssh_key_passphrase_context("github", Path::new("/home/wt/.ssh/id_ed25519")),
-        @"
-    GitHub SSH key is passphrase-protected
-
-    Key: /home/wt/.ssh/id_ed25519
-    WT needs an unlocked copy so the local agent tool gateway can fetch and push.
-    The original key will not be changed. WT verifies the key pair, encrypts the
-    unlocked copy as a systemd credential, and removes the temporary copy.
-    "
-    );
-    insta::assert_snapshot!(phase_message("Preparing Git provider credentials"), @"==> Preparing Git provider credentials");
+    insta::assert_snapshot!(phase_message("Preparing host state"), @"==> Preparing host state");
     insta::assert_snapshot!(success_message(Path::new("./server.toml")), @"
     WT server is ready.
     Config: ./server.toml
     Service started: wts
     Next: configure a WT client, then run `wt new`.
     ");
-}
-
-#[test]
-fn credential_paths_do_not_follow_symlinks() {
-    use std::os::unix::fs::symlink;
-
-    let temp = tempfile::tempdir().unwrap();
-    let target = temp.path().join("target");
-    fs::write(&target, "secret").unwrap();
-    fs::set_permissions(&target, fs::Permissions::from_mode(0o600)).unwrap();
-    let link = temp.path().join("link");
-    symlink(&target, &link).unwrap();
-    assert!(read_owned_file(&link, true, "credential").is_err());
 }
 
 #[test]
@@ -216,11 +96,8 @@ build_disk_gib = 8
 [libvirt]
 network = "default"
 worlds_dir = "/var/lib/wt/worlds"
-[agent_tools.github]
-host = "github.com"
-api_token_file = "/tmp/github.token"
-ssh_private_key_file = "/tmp/id_ed25519"
-ssh_public_key_file = "/tmp/id_ed25519.pub"
+[agent_tools]
+vsock_port = 18017
 [guest]
 boot_timeout_seconds = 30
 readiness_timeout_seconds = 30
@@ -230,7 +107,7 @@ binary_dir = "/opt/wt bin"
     )
     .unwrap();
     let server = input.materialize();
-    let unit = String::from_utf8(server_service(&input, &server)).unwrap();
+    let unit = String::from_utf8(server_service(&server)).unwrap();
     insta::assert_snapshot!(unit, @r###"
     [Unit]
     Description=WT server daemon
@@ -243,8 +120,6 @@ binary_dir = "/opt/wt bin"
     Group=wt
     Environment="HOME=/home/wt"
     Environment="WT_AGENT_TOOL_VSOCK_PORT=18017"
-    LoadCredentialEncrypted=github-api-token:/etc/credstore.encrypted/wts-github-api-token
-    LoadCredentialEncrypted=github-ssh-private-key:/etc/credstore.encrypted/wts-github-ssh-private-key
     ExecStart="/opt/wt bin/wts" serve
     Restart=on-failure
     RuntimeDirectory=wt

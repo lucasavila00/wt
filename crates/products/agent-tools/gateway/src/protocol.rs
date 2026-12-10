@@ -1,8 +1,7 @@
 use serde::{Deserialize, Serialize};
 use wt_control_protocol::PaneFrame;
-use wt_git_smart_protocol::GitService;
 
-pub const PROTOCOL_VERSION: u32 = 17;
+pub const PROTOCOL_VERSION: u32 = 18;
 pub const MAX_PANE_OBSERVATIONS: usize = 32;
 pub const MAX_PANE_OBSERVATION_REPORT_BYTES: usize = 2_000_000;
 
@@ -56,8 +55,6 @@ pub struct ClientRequest {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "operation", rename_all = "snake_case")]
 pub enum ClientOperation {
-    Git { service: GitService, source: String },
-    Cli { args: Vec<String> },
     PaneObservations { panes: Vec<PaneObservation> },
 }
 
@@ -158,18 +155,14 @@ mod transport_tests {
     fn transport_identity_is_not_supplied_by_the_guest() {
         let request = TransportRequest {
             protocol_version: PROTOCOL_VERSION,
-            operation: ClientOperation::Cli {
-                args: vec!["help".into()],
-            },
+            operation: ClientOperation::PaneObservations { panes: Vec::new() },
         };
 
         insta::assert_snapshot!(serde_json::to_string_pretty(&request).unwrap(), @r###"
         {
-          "protocol_version": 17,
-          "operation": "cli",
-          "args": [
-            "help"
-          ]
+          "protocol_version": 18,
+          "operation": "pane_observations",
+          "panes": []
         }
         "###);
     }

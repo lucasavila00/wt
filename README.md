@@ -1,9 +1,8 @@
 # wt
 
 WT runs Ubuntu guests on KVM. Each world boots from a verified golden
-image with persistent storage, managed SSH, shared terminal-pane observation,
-and scoped Git
-access.
+image with persistent storage, managed SSH, and shared terminal-pane
+observation.
 
 WT uses three runtime-specific commands: `wt` is the user-facing client, `wts`
 is the server daemon and setup tool, and `wtg` is the guest runtime baked into

@@ -13,8 +13,9 @@ operator recipe.
 
 `wt-server-installer` builds one minimal guest image from the pinned Ubuntu
 source inside a temporary KVM guest. The final image contains Git, OpenSSH,
-QEMU guest support, Byobu with a recent tmux backend, and WT's guest helpers.
-Build-only packages and bootstrap state are removed before publication.
+QEMU guest support, Byobu with a recent tmux backend, and WT's guest helpers
+including the Live observation relay. Build-only packages and bootstrap state
+are removed before publication.
 
 The image has a provenance manifest and checksum that cover the static WT guest
 binaries. The provider rejects a world disk smaller than its template, then
@@ -24,8 +25,8 @@ existing world overlays.
 
 The image owns `wt:wt` at UID/GID `1001:1001`, `/home/wt`, the shared Byobu
 workspace profile, and the static `wtg` guest runtime. Provisioning validates
-that foundation and applies only world-specific SSH, Git author, and gateway
-state.
+that foundation and applies only world-specific SSH, Git author, and vsock
+observation-relay state.
 
 Byobu is the only supported guest multiplexer wrapper; tmux is installed and
 pinned as Byobu's backend. Language toolchains are not part of the golden
@@ -55,6 +56,6 @@ The E2E host is a disposable environment with no production workload. Both
 runtime cleanup and full server removal are safe there; the normal test path
 uses the narrower cleanup so verified images and downloads can be reused.
 
-Individual harnesses use temporary ports, databases, provider fixtures,
-and disposable world overlays for deterministic test state. Installation,
-image rebuild, reset, and another E2E run cannot execute concurrently.
+Individual harnesses use temporary ports, databases, and disposable world
+overlays for deterministic test state. Installation, image rebuild, reset, and
+another E2E run cannot execute concurrently.

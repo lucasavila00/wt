@@ -77,7 +77,6 @@ impl KvmHarness {
         require_test_server(&config, Path::new("KVM runtime config"))
             .unwrap_or_else(|error| panic!("refusing to construct KVM test harness: {error}"));
         assert_eq!(config.agent_tools.vsock_port, vsock_port);
-        config.agent_tools.github.as_mut().unwrap().host = "local.test".to_owned();
         let installed_image = config.image.path.clone();
         let images = timings.run("prepare isolated golden images", || {
             isolated_test_images(&workspace, &installed_image, &binary_dir)

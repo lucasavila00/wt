@@ -15,9 +15,6 @@ worlds_dir = "/var/lib/libvirt/images/wt"
 [agent_tools]
 vsock_port = 18017
 
-[agent_tools.github]
-host = "github.com"
-
 [guest]
 boot_timeout_seconds = 300
 readiness_timeout_seconds = 900

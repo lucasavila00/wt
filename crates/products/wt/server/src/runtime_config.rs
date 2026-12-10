@@ -27,18 +27,10 @@ pub struct ServerConfig {
 pub struct AgentToolsConfig {
     #[serde(default = "default_agent_tools_vsock_port")]
     pub vsock_port: u32,
-    pub github: Option<AgentToolsProviderConfig>,
-    pub gitlab: Option<AgentToolsProviderConfig>,
 }
 
 fn default_agent_tools_vsock_port() -> u32 {
     DEFAULT_AGENT_TOOL_VSOCK_PORT
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct AgentToolsProviderConfig {
-    pub host: String,
 }
 
 /// Golden image path used by the server at runtime.
@@ -175,7 +167,6 @@ impl ServerConfig {
     pub fn host_config(&self) -> wt_guest::HostConfig {
         wt_guest::HostConfig {
             agent_tools: wt_guest::AgentToolsConfig {
-                provider_hosts: self.agent_tools_provider_hosts(),
                 vsock_port: self.agent_tools.vsock_port,
             },
         }
@@ -187,47 +178,12 @@ impl ServerConfig {
         }
     }
 
-    fn agent_tools_provider_hosts(&self) -> Vec<String> {
-        [
-            self.agent_tools.github.as_ref(),
-            self.agent_tools.gitlab.as_ref(),
-        ]
-        .into_iter()
-        .flatten()
-        .map(|provider| provider.host.clone())
-        .collect()
-    }
-
     fn validate_agent_tools(&self) -> Result<(), String> {
         if self.agent_tools.vsock_port == 0 || self.agent_tools.vsock_port == u32::MAX {
             return Err("agent_tools.vsock_port must be a concrete nonzero port".to_owned());
         }
-        let providers = [
-            ("agent_tools.github.host", self.agent_tools.github.as_ref()),
-            ("agent_tools.gitlab.host", self.agent_tools.gitlab.as_ref()),
-        ];
-        if providers.iter().all(|(_, provider)| provider.is_none()) {
-            return Err("at least one agent tool provider is required".to_owned());
-        }
-        let mut hosts = std::collections::BTreeSet::new();
-        for (name, provider) in providers {
-            let Some(provider) = provider else { continue };
-            if !valid_git_host(&provider.host) || !hosts.insert(provider.host.as_str()) {
-                return Err(format!("invalid or duplicate {name}: {}", provider.host));
-            }
-        }
         Ok(())
     }
-}
-
-fn valid_git_host(value: &str) -> bool {
-    !value.is_empty()
-        && value == value.to_ascii_lowercase()
-        && !value.starts_with('.')
-        && !value.ends_with('.')
-        && value.bytes().all(|byte| {
-            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'.' | b'-')
-        })
 }
 
 #[cfg(test)]
@@ -245,8 +201,7 @@ path = "/var/lib/wt/images/host.qcow2"
 network = "default"
 worlds_dir = "/var/lib/libvirt/images/wt"
 
-[agent_tools.github]
-host = "github.com"
+[agent_tools]
 
 [guest]
 boot_timeout_seconds = 300
@@ -326,11 +281,7 @@ binary_dir = "/usr/local/bin"
             "readiness_timeout_seconds = 900\nfallback = true"
         ))
         .is_err());
-        assert!(parse(&VALID.replace(
-            "[agent_tools.github]",
-            "[agent_tools]\nunknown = true\n\n[agent_tools.github]"
-        ))
-        .is_err());
+        assert!(parse(&VALID.replace("[agent_tools]", "[agent_tools]\nunknown = true")).is_err());
     }
 
     #[test]
@@ -344,11 +295,7 @@ binary_dir = "/usr/local/bin"
             "readiness_timeout_seconds = 0"
         ))
         .is_err());
-        assert!(parse(&VALID.replace(
-            "[agent_tools.github]",
-            "[agent_tools]\nvsock_port = 0\n\n[agent_tools.github]"
-        ))
-        .is_err());
+        assert!(parse(&VALID.replace("[agent_tools]", "[agent_tools]\nvsock_port = 0")).is_err());
         assert!(parse(&VALID.replace(
             "path = \"/var/lib/wt/images/host.qcow2\"",
             "path = \"/var/lib/wt/images/host.qcow2\"\nsource_url = \"https://example.com/img\""
