@@ -58,14 +58,12 @@ pub(in crate::image) fn verify_guest_contract(runner: &impl Runner, disk: &Path)
             bail!("finalized image guest binary differs: {guest_path}");
         }
     }
-    for (path, target) in [("/usr/local/bin/git-remote-wt-agent", "/usr/local/bin/wtg")] {
-        let expected = format!(" {path} -> {target}");
-        if !binary_listing
-            .lines()
-            .any(|line| line.starts_with("l 0777 ") && line.ends_with(&expected))
-        {
-            bail!("finalized image guest alias differs: {path}");
-        }
+    let expected = " /usr/local/bin/git-remote-wt-agent -> /usr/local/bin/wtg";
+    if !binary_listing
+        .lines()
+        .any(|line| line.starts_with("l 0777 ") && line.ends_with(expected))
+    {
+        bail!("finalized image guest alias differs: /usr/local/bin/git-remote-wt-agent");
     }
 
     let passwd = runner.text(

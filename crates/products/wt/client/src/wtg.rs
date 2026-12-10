@@ -135,9 +135,7 @@ fn focus_pane(tmux_session: &str, pane_id: &str) -> Result<String> {
 }
 
 fn os_str(value: &OsString) -> Result<&str> {
-    value
-        .to_str()
-        .context("pane focus arguments must be UTF-8")
+    value.to_str().context("pane focus arguments must be UTF-8")
 }
 
 fn escaped(bytes: &[u8]) -> String {

@@ -261,7 +261,10 @@ pub(super) fn run_kvm_build<R: Runner>(
             install_agent_tools.as_path(),
             "/var/tmp/wt-guest-agent-tools",
         ),
-        (mount_shared_files.as_path(), "/var/tmp/wt-guest-mount-shared-files"),
+        (
+            mount_shared_files.as_path(),
+            "/var/tmp/wt-guest-mount-shared-files",
+        ),
         (network_config.as_path(), "/etc/netplan/50-wt.yaml"),
     ] {
         customize

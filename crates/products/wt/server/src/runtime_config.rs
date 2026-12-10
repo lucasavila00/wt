@@ -119,10 +119,8 @@ impl ServerConfig {
                 ));
             }
         }
-        for (name, path) in [("image.path", &self.image.path)] {
-            if path.extension().and_then(|value| value.to_str()) != Some("qcow2") {
-                return Err(format!("{name} must end in .qcow2"));
-            }
+        if self.image.path.extension().and_then(|value| value.to_str()) != Some("qcow2") {
+            return Err("image.path must end in .qcow2".to_owned());
         }
         let image_dir = self
             .image
