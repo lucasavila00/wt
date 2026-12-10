@@ -5,7 +5,6 @@ use wt_control_protocol::{Capacity, CapacityResource, SshAccess, World, WorldNam
 fn item(context: &str, name: &str, status: WorldStatus) -> ContextWorld {
     ContextWorld {
         context: context.to_owned(),
-        agent_tool_report_count: 0,
         disk_usage_bytes: None,
         world: World {
             world_id: Uuid::new_v4().into(),
@@ -74,17 +73,6 @@ fn formats_stopped_world_with_recovery_commands() {
 }
 
 #[test]
-fn ls_points_to_wt_tools_reports_without_changing_world_status() {
-    let mut running = item("local", "work", WorldStatus::Running);
-    running.agent_tool_report_count = 2;
-
-    insta::assert_snapshot!(format_worlds(&[running]), @r###"
-    CONTEXT  NAME  STATUS   RESOURCES         DETAIL
-    local    work  running  2 CPU · 4G · 32G  2 wt-tools reports; run `wt reports`
-    "###);
-}
-
-#[test]
 fn explains_memory_capacity() {
     insta::assert_snapshot!(
         create::capacity_message(
@@ -129,20 +117,6 @@ fn parses_stop_target() {
         panic!("expected stop command");
     };
     assert_eq!(name, "ars.mt3");
-}
-
-#[test]
-fn parses_agent_tool_report_commands() {
-    assert!(matches!(
-        Cli::try_parse_from(["wt", "reports"]).unwrap().command,
-        Command::Reports
-    ));
-    assert!(matches!(
-        Cli::try_parse_from(["wt", "clear-reports"])
-            .unwrap()
-            .command,
-        Command::ClearReports
-    ));
 }
 
 #[test]

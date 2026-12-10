@@ -1,12 +1,10 @@
 mod capacity;
-mod reports;
 pub mod schema;
 mod store;
 
 pub use capacity::{
     ensure_resources_reserved, release_resources, reserve_resources, reserved_resources,
 };
-pub use reports::{AgentToolReport, AgentToolReportKind};
 pub use store::{NewWorld, Store, StoreError, StoredWorld};
 
 use diesel::connection::SimpleConnection;
@@ -166,7 +164,7 @@ fn to_u64(value: i64, field: &'static str) -> Result<u64, RegistryError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::schema::{agent_tool_reports, worlds};
+    use crate::schema::worlds;
     use wt_world::WorldId;
 
     fn insert_world(registry: &Registry, resources: Resources, limit: Resources) -> WorldId {
@@ -255,48 +253,6 @@ mod tests {
             })
             .unwrap();
         assert_eq!(registry.read(reserved_resources).unwrap(), resources);
-    }
-
-    #[test]
-    fn fresh_schema_preserves_feedback_on_reopen() {
-        let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("registry.db");
-        let mut connection = SqliteConnection::establish(path.to_str().unwrap()).unwrap();
-        connection
-            .batch_execute("PRAGMA foreign_keys = ON;")
-            .unwrap();
-        connection.run_pending_migrations(MIGRATIONS).unwrap();
-        let world_id = WorldId::new();
-        diesel::insert_into(worlds::table)
-            .values((
-                worlds::world_id.eq(world_id.to_string()),
-                worlds::vcpus.eq(1_i64),
-                worlds::memory_mib.eq(1024_i64),
-                worlds::disk_gib.eq(10_i64),
-                worlds::compute_reserved.eq(true),
-                worlds::disk_reserved_gib.eq(10_i64),
-                worlds::owner.eq("owner"),
-                worlds::name.eq("existing"),
-                worlds::status.eq("running"),
-                worlds::setup_fingerprint.eq("fingerprint"),
-                worlds::ssh_host_keys.eq("[]"),
-            ))
-            .execute(&mut connection)
-            .unwrap();
-        diesel::insert_into(agent_tool_reports::table)
-            .values((
-                agent_tool_reports::world_id.eq(world_id.to_string()),
-                agent_tool_reports::kind.eq("bug"),
-                agent_tool_reports::description.eq("keep me"),
-            ))
-            .execute(&mut connection)
-            .unwrap();
-        drop(connection);
-
-        let registry = Registry::open(&path).unwrap();
-        let reports = registry.list_agent_tool_reports("owner").unwrap();
-        assert_eq!(reports.len(), 1);
-        assert_eq!(reports[0].description, "keep me");
     }
 
     #[test]

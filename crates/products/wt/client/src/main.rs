@@ -15,7 +15,6 @@ mod code;
 mod create;
 mod git_author;
 mod progress_toast;
-mod reports;
 mod shell;
 
 const TEST_SERVER_WARNING: &str = "WARNING: WT E2E TEST SERVER — test fixtures are installed.";
@@ -51,10 +50,6 @@ enum Command {
     Shell,
     /// Update managed OpenSSH inventory.
     Sync,
-    /// Show reports submitted about wt-tools.
-    Reports,
-    /// Clear reports submitted about wt-tools.
-    ClearReports,
     /// Show client and configured server build identities.
     Diagnostics,
 }
@@ -219,8 +214,6 @@ fn run_from(args: Vec<std::ffi::OsString>) -> Result<()> {
             let path = sync_complete_inventory(&config)?;
             println!("updated {}", path.display());
         }
-        Command::Reports => reports::show(&config)?,
-        Command::ClearReports => reports::clear(&config)?,
         Command::Diagnostics => print_diagnostics(&config),
     }
     Ok(())
