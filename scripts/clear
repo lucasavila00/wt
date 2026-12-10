@@ -22,21 +22,17 @@ if [[ ! -t 0 ]]; then
     exit 1
 fi
 
-sudo systemctl stop \
-    wts.service \
-    wt-server.service \
-    wt-agent-tool-gateway.service \
-    2>/dev/null || true
+sudo systemctl stop wts.service 2>/dev/null || true
 
 # A development server may have been started directly rather than by systemd.
-# Stop every current or superseded WT daemon before removing its database so it
-# cannot recreate state during cleanup. Read executable names from procfs
-# because Linux truncates process names longer than 15 bytes.
+# Stop every current WT daemon before removing its database so it cannot
+# recreate state during cleanup. Read executable names from procfs because
+# Linux truncates process names longer than 15 bytes.
 daemon_pids=()
 for process in /proc/[0-9]*/exe; do
     executable=$(readlink "$process" 2>/dev/null) || continue
     case ${executable##*/} in
-        wts | wt-server | wt-agent-tool-gateway)
+        wts)
             pid=${process#/proc/}
             pid=${pid%/exe}
             if [[ $(stat -c %u "/proc/$pid" 2>/dev/null) == "$EUID" ]]; then
@@ -72,7 +68,7 @@ for domain in "${domains[@]}"; do
 done
 
 rm -rf "$HOME/.local/state/wt" "$HOME/.ssh/wt"
-sudo rm -rf /etc/wt /var/lib/wt/agent-tools /var/lib/wt/observation /var/lib/libvirt/images/wt
+sudo rm -rf /etc/wt /var/lib/wt/observation /var/lib/libvirt/images/wt
 kvm_gid=$(getent group kvm | cut -d: -f3)
 if [[ -z $kvm_gid ]]; then
     echo "kvm group not found" >&2
@@ -86,7 +82,7 @@ if virsh -c qemu:///system list --all --name | awk '/^wt-/{found=1} END {exit !f
     echo "WT domains remain after cleanup" >&2
     failed=1
 fi
-for path in "$HOME/.local/state/wt" "$HOME/.ssh/wt" /etc/wt /var/lib/wt/agent-tools /var/lib/wt/observation; do
+for path in "$HOME/.local/state/wt" "$HOME/.ssh/wt" /etc/wt /var/lib/wt/observation; do
     if [[ -e $path ]]; then
         echo "WT state remains after cleanup: $path" >&2
         failed=1
@@ -95,7 +91,7 @@ done
 for process in /proc/[0-9]*/exe; do
     executable=$(readlink "$process" 2>/dev/null) || continue
     case ${executable##*/} in
-        wts | wt-server | wt-agent-tool-gateway)
+        wts)
             pid=${process#/proc/}
             pid=${pid%/exe}
             if [[ $(stat -c %u "/proc/$pid" 2>/dev/null) == "$EUID" ]]; then

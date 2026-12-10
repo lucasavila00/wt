@@ -35,30 +35,10 @@ for domain in "${domains[@]}"; do
     virsh -c qemu:///system undefine "$domain" --nvram
 done
 
-sudo rm -f /etc/systemd/system/wts.service \
-    /etc/systemd/system/wt-agent-tool-gateway.service \
-    /etc/systemd/system/wt-codex-integration-auth.service \
-    /etc/systemd/system/wt-codex-integration-auth.path \
-    /etc/systemd/system/wt-ssh-authorized-keys.service \
-    /etc/systemd/system/wt-ssh-authorized-keys.path \
-    /usr/local/libexec/wt-codex-integration-auth-share \
-    /usr/local/libexec/wt-ssh-authorized-keys-share
-sudo rm -f \
-    /etc/credstore.encrypted/wts-github-api-token \
-    /etc/credstore.encrypted/wts-github-ssh-private-key \
-    /etc/credstore.encrypted/wts-gitlab-api-token \
-    /etc/credstore.encrypted/wts-gitlab-ssh-private-key \
-    /etc/credstore.encrypted/wt-agent-tool-gateway-github-api-token \
-    /etc/credstore.encrypted/wt-agent-tool-gateway-github-ssh-private-key \
-    /etc/credstore.encrypted/wt-agent-tool-gateway-github-ssh-known-hosts \
-    /etc/credstore.encrypted/wt-agent-tool-gateway-gitlab-api-token \
-    /etc/credstore.encrypted/wt-agent-tool-gateway-gitlab-ssh-private-key \
-    /etc/credstore.encrypted/wt-agent-tool-gateway-gitlab-ssh-known-hosts
+sudo rm -f /etc/systemd/system/wts.service
 rm -rf "$root/imgs" "$HOME/.local/state/wt" "$HOME/.ssh/wt" "$HOME/.wt"
-rm -rf "$HOME/.codex/sessions" "$HOME/.codex/.wt-auth"
 rm -rf "$HOME/.ssh/.wt-authorized-keys"
 sudo systemctl daemon-reload
-sudo rm -rf /etc/wt /var/lib/wt/images /var/lib/wt/agent-tools \
-    /var/lib/wt/observation \
+sudo rm -rf /etc/wt /var/lib/wt/images /var/lib/wt/observation \
     /var/lib/libvirt/images/wt \
     /run/wt-image-build
