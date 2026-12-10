@@ -1,30 +1,5 @@
 use super::*;
 
-struct FailedRunner;
-
-impl Runner for FailedRunner {
-    fn output(&self, _command: std::process::Command) -> Result<std::process::Output> {
-        Ok(std::process::Command::new("/bin/sh")
-            .args(["-c", "printf 'unit does not exist' >&2; exit 1"])
-            .output()?)
-    }
-}
-
-#[test]
-fn absent_obsolete_units_are_already_disabled() {
-    let temp = tempfile::tempdir().unwrap();
-    let absent = temp.path().join("obsolete.service");
-    disable_obsolete_unit(&FailedRunner, "obsolete.service", &absent).unwrap();
-
-    fs::write(&absent, "obsolete").unwrap();
-    insta::assert_snapshot!(
-        disable_obsolete_unit(&FailedRunner, "obsolete.service", &absent)
-            .unwrap_err()
-            .to_string(),
-        @"disable superseded WT service obsolete.service: unit does not exist"
-    );
-}
-
 #[test]
 fn setup_messages_explain_the_operation() {
     insta::assert_snapshot!(phase_message("Preparing host state"), @"==> Preparing host state");

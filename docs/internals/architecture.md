@@ -25,15 +25,12 @@ creation progress events.
 | Scope | Crates |
 |-------|--------|
 | WT | `wt-client`, `wt-control-protocol`, `wt-server`, `wt-guest`, `wt-observation`, `wt-server-installer` |
-| Shared | `wt-libvirt-kvm`, `wt-workload-registry`, `wt-installer-support`, `wt-world` |
+| Shared | `wt-libvirt-kvm`, `wt-workload-registry`, `wt-world` |
 | Tests | `wt-end-to-end-tests` |
 
 Installed WT executables are named by runtime: `wt` is the client, `wts` is
 the server runtime, and `wtg` is the guest runtime. Crates retain narrower
 internal ownership boundaries and do not each produce an installed program.
-
-`wt-installer-support` contains host file, command runner, and SSH credential
-handling shared by the WT installer.
 
 `wt-guest` owns guest lifecycle and the fixed guest identity. Its server-side
 runtime calls image-installed helpers for SSH access, optional Git author

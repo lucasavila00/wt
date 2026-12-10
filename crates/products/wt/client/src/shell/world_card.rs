@@ -197,7 +197,7 @@ mod tests {
         let now = now_unix_ms();
         let window_index = pane_id.trim_start_matches('%').parse().unwrap();
         let window_name = match window_index {
-            1 => "codex".to_owned(),
+            1 => "shell".to_owned(),
             2 => "make".to_owned(),
             _ => format!("window-{window_index}"),
         };
@@ -257,7 +257,7 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n"),
             @r###"
-        Pane · window “codex” · CHANGING
+        Pane · window “shell” · CHANGING
         Pane · window “make” · STATIC
         "###
         );
@@ -321,7 +321,7 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n"),
             @r###"
-        Pane · window “codex” · CHANGING
+        Pane · window “shell” · CHANGING
         Pane · window “make” · CHANGING
         Pane · window “window-3” · CHANGING
         Pane · window “window-4” · CHANGING

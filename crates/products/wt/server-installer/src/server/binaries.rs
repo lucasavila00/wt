@@ -1,7 +1,6 @@
+use crate::support::{cmd, sudo_install, sudo_move, Runner};
 use anyhow::{bail, Result};
 use std::path::{Path, PathBuf};
-use wt_installer_support::cmd;
-use wt_installer_support::{sudo_install, sudo_move, Runner};
 use wt_server::ServerConfig;
 
 const MUSL_TARGET: &str = "x86_64-unknown-linux-musl";
@@ -54,18 +53,6 @@ pub(super) fn install(runner: &impl Runner, config: &ServerConfig) -> Result<()>
     }
     sudo_install(runner, &source, &temporary, 0o755)?;
     sudo_move(runner, &temporary, &destination)?;
-    let obsolete = [
-        "wt-agent-tool-gateway",
-        "wt-agent-tool-gateway-relay",
-        "git-remote-wt-agent",
-        "wt-tools",
-        "wt-codex-integration",
-        "wt-server",
-    ]
-    .map(|name| config.install.binary_dir.join(name));
-    let mut command = std::process::Command::new("sudo");
-    command.arg("rm").arg("-f").args(obsolete);
-    runner.run(command, "remove superseded WT binaries")?;
     Ok(())
 }
 

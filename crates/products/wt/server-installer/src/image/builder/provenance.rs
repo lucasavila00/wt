@@ -1,7 +1,7 @@
 use super::*;
 use crate::image::ImageManifest;
+use crate::support::{sudo_install, sudo_install_owned};
 use sha2::{Digest, Sha256};
-use wt_installer_support::{sudo_install, sudo_install_owned};
 use wt_server::image_generation::{current_path, generations_path, manifest_path};
 
 pub(in crate::image) struct PendingPublication {

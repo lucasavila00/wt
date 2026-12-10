@@ -181,7 +181,7 @@ mod tests {
     fn pane_render_is_bounded_presentation_data() {
         let mut render = PaneRender {
             window_index: 0,
-            window_name: "codex".into(),
+            window_name: "shell".into(),
             frame: PaneFrame {
                 rows: 1,
                 columns: 1,
