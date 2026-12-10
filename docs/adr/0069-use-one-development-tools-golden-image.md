@@ -1,6 +1,6 @@
 # ADR 0069: Use one development-tools golden image
 
-- Status: Accepted
+- Status: Superseded; WT no longer ships a fat development-tools golden image. Worlds start from a minimal guest image.
 - Date: 2026-08-23
 
 ## Context

@@ -10,10 +10,10 @@ creates its own KVM guests. Running that suite in a WT world gives contributors
 a disposable and reproducible test host, but only when nested KVM is exposed
 and the outer world has enough CPU, memory, and disk.
 
-The universal development-tools image build creates an 8-vCPU, 8192-MiB guest.
-A two-vCPU, 4-GiB WT world cannot run that build reliably. It is also a poor
-place for the cold Rust and image builds: an attempted run spent 6 minutes 37
-seconds compiling and bootstrapping before it reached KVM.
+The golden-image build creates an 8-vCPU, 8192-MiB guest. A two-vCPU, 4-GiB WT
+world cannot run that build reliably. It is also a poor place for the cold Rust
+and image builds: an attempted run spent 6 minutes 37 seconds compiling and
+bootstrapping before it reached KVM.
 
 WT worlds expose Codex authentication through a symlink. The native-installer
 bootstrap test previously validated the development server configuration and
@@ -49,17 +49,16 @@ separate world profile until routine nested E2E justifies its added complexity.
 
 Before treating nested runs as the normal workflow, try sharing build caches
 with the WT world. Measure at least Cargo registry/git data, Cargo target
-artifacts, downloaded Ubuntu and package artifacts, and the verified
-development-tools image cache. Any writable cache must be scoped so concurrent
-worlds cannot corrupt each other's entries; the golden image must remain
-checksum-verified and standalone. Retain an unshared fallback until the shared
-cache is proven correct under interrupted and concurrent runs.
+artifacts, and downloaded Ubuntu and package artifacts. Any writable cache must
+be scoped so concurrent worlds cannot corrupt each other's entries; the golden
+image must remain checksum-verified and standalone. Retain an unshared fallback
+until the shared cache is proven correct under interrupted and concurrent runs.
 
 ## Validation
 
 Run one cold and one warm `make e2e-tests` in a suitably sized WT world. Record
-time by phase, confirm the cold run publishes the development-tools cache, and
-confirm the warm run reuses it without changing its checksum or manifest.
+time by phase, confirm the cold run publishes a verified golden image, and
+confirm the warm run reuses that published image when provenance matches.
 Compare the same runs with and without shared build caches before selecting a
 default cache transport and ownership model.
 

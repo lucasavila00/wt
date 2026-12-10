@@ -57,12 +57,6 @@ pub(super) struct BuildPaths {
     pub(super) prepared: PathBuf,
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum BuildSource {
-    CloudImage,
-    ReusableImage,
-}
-
 pub(super) struct StagedInput<'a> {
     pub(super) source: &'a Path,
     pub(super) guest_path: &'a str,
@@ -123,7 +117,6 @@ pub(super) fn run_kvm_build<R: Runner>(
     build_dir: &Path,
     spec: &BuildSpec<'_>,
     extra_inputs: &[StagedInput<'_>],
-    source: BuildSource,
 ) -> Result<BuildPaths> {
     let runner = context.runner;
     let input = context.input;
@@ -147,46 +140,29 @@ pub(super) fn run_kvm_build<R: Runner>(
     let install_agent_tools = build_dir.join("install-agent-tools.sh");
     let mount_shared_files = build_dir.join("mount-shared-files.sh");
 
-    match source {
-        BuildSource::CloudImage => {
-            runner.timed_run(
-                cmd!(
-                    "qemu-img",
-                    "create",
-                    "-q",
-                    "-f",
-                    "qcow2",
-                    &paths.disk,
-                    format!("{}G", input.image.build_disk_gib),
-                ),
-                "create image build disk",
-            )?;
-            runner.timed_run(
-                cmd!(
-                    "sudo",
-                    "virt-resize",
-                    "--expand",
-                    "/dev/sda1",
-                    context.source,
-                    &paths.disk,
-                ),
-                "copy and expand source image",
-            )?;
-        }
-        BuildSource::ReusableImage => {
-            runner.timed_run(
-                cmd!(
-                    "cp",
-                    "--reflink=auto",
-                    "--sparse=always",
-                    "--",
-                    context.source,
-                    &paths.disk
-                ),
-                "clone cached image build disk",
-            )?;
-        }
-    }
+    runner.timed_run(
+        cmd!(
+            "qemu-img",
+            "create",
+            "-q",
+            "-f",
+            "qcow2",
+            &paths.disk,
+            format!("{}G", input.image.build_disk_gib),
+        ),
+        "create image build disk",
+    )?;
+    runner.timed_run(
+        cmd!(
+            "sudo",
+            "virt-resize",
+            "--expand",
+            "/dev/sda1",
+            context.source,
+            &paths.disk,
+        ),
+        "copy and expand source image",
+    )?;
 
     fs::write(
         &environment,

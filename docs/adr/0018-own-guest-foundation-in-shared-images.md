@@ -6,12 +6,12 @@
 The golden image owns the guest foundation:
 
 - `wt:wt` at UID/GID `1001:1001` with home `/home/wt`;
-- the shared Byobu/tmux profile;
-- Codex and the WT access, Git author, agent tool, and Codex mount helpers;
+- the shared Byobu workspace profile (tmux is Byobu's backend only);
+- the WT access, Git author, agent-tool relay, and shared-file mount helpers;
 - a strict image-build result marker recording the identity contract.
 
 `wt-guest` validates this foundation and applies per-world SSH keys,
-Git author state, gateway access, and Codex mounts. It does not create or repair
+Git author state, and gateway access. It does not create or repair
 a missing image contract. Provisioning has no checkpoints; remove a failed
 world and create a fresh disk.
 

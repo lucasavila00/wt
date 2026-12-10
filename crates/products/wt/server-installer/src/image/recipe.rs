@@ -4,35 +4,6 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) type PackageVersions = BTreeMap<String, String>;
 
 const IMAGE_PACKAGES: &[&str] = &["ca-certificates", "git", "openssh-server", "byobu", "tmux"];
-const DEVELOPMENT_TOOL_PACKAGES: &[&str] = &[
-    "bison",
-    "build-essential",
-    "cmake",
-    "clang",
-    "curl",
-    "wget",
-    "jq",
-    "yq",
-    "pkg-config",
-    "docker.io",
-    "docker-compose-v2",
-    "shellcheck",
-];
-const DEVELOPMENT_TOOLS: &[&str] = &[
-    "cargo",
-    "rustc",
-    "go",
-    "python",
-    "nvm",
-    "node",
-    "npm",
-    "npx",
-    "corepack",
-    "shellcheck",
-    "uv",
-    "docker",
-    "docker-compose",
-];
 
 struct PackageSet {
     names: Vec<&'static str>,
@@ -42,12 +13,6 @@ impl PackageSet {
     fn image() -> Self {
         Self {
             names: IMAGE_PACKAGES.to_vec(),
-        }
-    }
-
-    fn development_tools() -> Self {
-        Self {
-            names: DEVELOPMENT_TOOLS.to_vec(),
         }
     }
 
@@ -151,26 +116,16 @@ pub(super) const NCURSES_TERM_SHA256: &str =
 pub(super) const GHOSTTY_TERMINFO_SHA256: &str =
     "1fbbc41e609831f9847143f368f46fb63fbeef3a1a36ac435dc2c94ec6cc70fa";
 
-pub(super) fn node_version() -> &'static str {
-    include_str!("../../../../../../.nvmrc").trim()
-}
-
 pub(super) struct ImageRecipe {
     packages: PackageSet,
-    development_tools: PackageSet,
 }
 
 impl ImageRecipe {
     pub(super) fn new() -> Self {
         let packages = PackageSet::image()
             .with_packages(wt_libvirt_kvm::MACHINE_BOOTSTRAP_PACKAGES)
-            .expect("libvirt machine package policy must be valid")
-            .with_packages(DEVELOPMENT_TOOL_PACKAGES)
-            .expect("development tool package policy must be valid");
-        Self {
-            packages,
-            development_tools: PackageSet::development_tools(),
-        }
+            .expect("libvirt machine package policy must be valid");
+        Self { packages }
     }
 
     pub(super) fn parse_package_versions(&self, text: &str) -> Result<PackageVersions> {
@@ -191,23 +146,10 @@ impl ImageRecipe {
         }
         Ok(())
     }
-
-    pub(super) fn parse_development_tool_versions(&self, text: &str) -> Result<PackageVersions> {
-        self.development_tools
-            .parse_versions(text)
-            .map_err(Error::msg)
-    }
-
-    pub(super) fn validate_development_tool_versions(&self, tools: &PackageVersions) -> Result<()> {
-        self.development_tools
-            .validate_versions(tools)
-            .map_err(Error::msg)
-    }
 }
 
 pub(super) struct BuildEnvironment<'a> {
     pub(super) kind: &'a str,
-    pub(super) node_version: &'a str,
     pub(super) tmux_config_sha256: &'a str,
     pub(super) byobu_color_sha256: &'a str,
     pub(super) access_sha256: &'a str,
@@ -219,14 +161,13 @@ pub(super) struct BuildEnvironment<'a> {
 impl BuildEnvironment<'_> {
     pub(super) fn render(&self) -> String {
         format!(
-        "WT_IMAGE_KIND='{}'\nWT_USER='{}'\nWT_GROUP='{}'\nWT_UID='{}'\nWT_GID='{}'\nWT_HOME='{}'\nNODE_VERSION='{}'\nBYOBU_VERSION='{}'\nBYOBU_SHA256='{}'\nTMUX_VERSION='{}'\nTMUX_SHA256='{}'\nNCURSES_TERM_DEB='{}'\nNCURSES_TERM_SHA256='{}'\nGHOSTTY_TERMINFO_SHA256='{}'\nTMUX_CONFIG_SHA256='{}'\nBYOBU_COLOR_SHA256='{}'\nACCESS_SHA256='{}'\nGIT_AUTHOR_SHA256='{}'\nAGENT_TOOLS_SHA256='{}'\nMOUNT_SHARED_FILES_SHA256='{}'\n",
+        "WT_IMAGE_KIND='{}'\nWT_USER='{}'\nWT_GROUP='{}'\nWT_UID='{}'\nWT_GID='{}'\nWT_HOME='{}'\nBYOBU_VERSION='{}'\nBYOBU_SHA256='{}'\nTMUX_VERSION='{}'\nTMUX_SHA256='{}'\nNCURSES_TERM_DEB='{}'\nNCURSES_TERM_SHA256='{}'\nGHOSTTY_TERMINFO_SHA256='{}'\nTMUX_CONFIG_SHA256='{}'\nBYOBU_COLOR_SHA256='{}'\nACCESS_SHA256='{}'\nGIT_AUTHOR_SHA256='{}'\nAGENT_TOOLS_SHA256='{}'\nMOUNT_SHARED_FILES_SHA256='{}'\n",
         self.kind,
         wt_guest::GUEST_USER,
         wt_guest::GUEST_GROUP,
         wt_guest::GUEST_UID,
         wt_guest::GUEST_GID,
         wt_guest::GUEST_HOME,
-        self.node_version,
         BYOBU_VERSION,
         BYOBU_SHA256,
         TMUX_VERSION,
@@ -271,7 +212,6 @@ mod tests {
         insta::assert_snapshot!(
             BuildEnvironment {
                 kind: "guest",
-                node_version: "24.19.0",
                 tmux_config_sha256: "tmux-config-sha",
                 byobu_color_sha256: "byobu-color-sha",
                 access_sha256: "access-sha",
@@ -287,7 +227,6 @@ WT_GROUP='wt'
 WT_UID='1001'
 WT_GID='1001'
 WT_HOME='/home/wt'
-NODE_VERSION='24.19.0'
 BYOBU_VERSION='7.15-0ubuntu1'
 BYOBU_SHA256='7ed723668e47f44cf6a066ace1ca801dd60e732404213856ac2bfa4d1eb352fc'
 TMUX_VERSION='3.6b'
@@ -312,7 +251,7 @@ MOUNT_SHARED_FILES_SHA256='mount-shared-files-sha'
             .parse_package_versions(&package_output(&recipe))
             .unwrap();
         assert_eq!(packages["tmux"], "1:2.3-4");
-        assert_eq!(packages.len(), 18);
+        assert_eq!(packages.len(), 6);
     }
 
     #[test]
@@ -323,7 +262,7 @@ MOUNT_SHARED_FILES_SHA256='mount-shared-files-sha'
             .unwrap();
         assert!(packages.contains_key("byobu"));
         assert!(packages.contains_key("tmux"));
-        assert_eq!(packages.len(), 18);
+        assert_eq!(packages.len(), 6);
     }
 
     #[test]
@@ -375,24 +314,5 @@ MOUNT_SHARED_FILES_SHA256='mount-shared-files-sha'
                 .to_string(),
             "installed package manifest has an empty version for tmux"
         );
-    }
-
-    #[test]
-    fn development_tool_provenance_is_required() {
-        let recipe = ImageRecipe::new();
-        let packages = recipe
-            .parse_package_versions(&package_output(&recipe))
-            .unwrap();
-        assert_eq!(packages["shellcheck"], "1:2.3-4");
-        let tools = recipe
-            .parse_development_tool_versions(
-                &DEVELOPMENT_TOOLS
-                    .iter()
-                    .map(|name| format!("{name}\tversion"))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            )
-            .unwrap();
-        recipe.validate_development_tool_versions(&tools).unwrap();
     }
 }

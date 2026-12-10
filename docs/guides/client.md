@@ -75,9 +75,11 @@ any `Host` or `Match` block. WT owns `~/.ssh/wt/config` and
 `~/.ssh/wt/known_hosts`, pins guest host keys, and uses a jump host for remote
 contexts.
 
-`CONTEXT.WORLD` opens Byobu. `CONTEXT.WORLD-direct` opens a normal guest shell
-or runs a command. `wt code` requires the local `code` CLI and VS Code
-Remote-SSH extension. Managed aliases do not enable SSH-agent forwarding.
+`CONTEXT.WORLD` opens the world's Byobu workspace (the only supported
+multiplexer wrapper; tmux is Byobu's backend). `CONTEXT.WORLD-direct` opens a
+normal guest shell or runs a command without attaching to Byobu. `wt code`
+requires the local `code` CLI and VS Code Remote-SSH extension. Managed aliases
+do not enable SSH-agent forwarding.
 
 World-changing commands synchronize automatically. Run `wt sync` on another
 workstation after changing worlds elsewhere.
