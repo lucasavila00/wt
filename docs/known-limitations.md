@@ -1,15 +1,13 @@
 # Known limitations
 
-## Agent gateway provider host identity
+## Nested KVM and image build resources
 
-The WT agent gateway accepts the SSH host key presented by its configured Git
-provider host on every connection. It does not persist or verify a provider
-known-hosts file. This avoids provider host-key rotation blocking Git access.
+KVM E2E and golden-image builds need nested KVM, enough host CPU/RAM for an
+8-vCPU nested guest, and free disk for image layers. See
+[Development](../DEVELOPMENT.md) for the current host checks.
 
-Compromise of DNS or the network path to the provider can expose or alter Git
-fetch and push traffic and can serve modified source code. Provider private
-keys and API tokens remain on the WT host and are not copied into worlds.
+## Shell terminal compatibility
 
-This limitation does not apply to WT guest SSH. Managed client SSH aliases pin
-each guest host key. It also does not apply to the standalone `wt-git-proxy`,
-which requires a configured provider host-key pin.
+`wt shell` does not yet forward every terminal event (for example mouse drag /
+motion, focus gained/lost, and guest window-title or bell propagation). See
+[Terminal workspace](./guides/shell.md) for the tracked gaps.

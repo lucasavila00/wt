@@ -10,15 +10,14 @@ Copy it outside this directory and review every value. Setup writes the strict
 runtime config to `/etc/wt/server.toml`. Keep the input for reinstalling the same
 configuration.
 
-Each `agent_tools` provider names an API-token file and SSH key pair. Paths may
-be absolute or start with `~/`. The installer validates them and stores
-encrypted copies for the gateway; worlds never receive them.
-`agent_tools.vsock_port` is the private gateway endpoint shared by the server and
-world relays. Installed services use the configured value. Development and E2E
-processes may override it with `WT_AGENT_TOOL_VSOCK_PORT`.
-The `image` section names the guest golden image.
-Changing strict server settings requires `make nuke` followed by reinstalling.
+The `image` section names the guest golden image. Changing strict server
+settings requires `make nuke` followed by reinstalling; there is no migration
+path.
+
+Residual `[agent_tools]` stanzas in the samples remain only until sibling
+cleanup PRs remove the gateway stack. They are not part of the KVM +
+multiplexer product narrative.
 
 `wt-server.kvm-e2e-install.toml` sets `test_server = true` and uses disposable
-provider paths under `~/.config/wt/kvm-test`. Never use it with real credentials
-or production workloads.
+paths under `~/.config/wt/kvm-test`. Never use it with real credentials or
+production workloads.

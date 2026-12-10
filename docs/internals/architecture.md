@@ -1,25 +1,22 @@
 # Architecture
 
 ```text
-wt client
+wt client (CLI + shell TUI)
   └─ local process or OpenSSH ── wts API bridge
                                   └─ Unix socket (0600)
                                       └─ wts
                                           ├─ registry and capacity
                                           ├─ guest lifecycle
-                                          ├─ Git and provider gateway
+                                          ├─ pane observations (Live)
                                           └─ shared-file publication
 
 wts ── wt-libvirt-kvm ── KVM + QEMU guest agent ── guest
-                                                  └─ wtg
-
-standalone Git client
-  └─ OpenSSH forced command ── wt-git-proxy ── SSH Git upstream
+                                                  └─ wtg + Byobu (tmux) + SSH
 ```
 
-`wts` owns guests. The control plane has no TCP listener. Local
-and remote API bridges send one versioned JSON request over stdio to the
-protected server socket. The protocol carries world resources, a Git author,
+`wts` owns guests. The control plane has no TCP listener. Local and remote API
+bridges send one versioned JSON request over stdio to the protected server
+socket. The protocol carries world resources, a Git author for guest convenience,
 server information, server-owned terminal-pane observations, and streamed
 creation progress events.
 
@@ -28,28 +25,22 @@ creation progress events.
 | Scope | Crates |
 |-------|--------|
 | WT | `wt-client`, `wt-control-protocol`, `wt-server`, `wt-guest`, `wt-server-installer` |
-| Agent tool gateway | `wt-agent-tool-gateway`, `wtg tools` |
-| Standalone Git proxy | `wt-git-proxy`, `wt-git-proxy-installer` |
-| Shared | `wt-libvirt-kvm`, `wt-workload-registry`, `wt-git-smart-protocol`, `wt-installer-support` |
+| Shared | `wt-libvirt-kvm`, `wt-workload-registry`, `wt-installer-support` |
 | Tests | `wt-end-to-end-tests` |
 
 Installed WT executables are named by runtime: `wt` is the client, `wts` is
 the server runtime, and `wtg` is the guest runtime. Crates retain narrower
 internal ownership boundaries and do not each produce an installed program.
 
-`wt-git-smart-protocol` contains the Git protocol bridge and branch write
-policy shared by the WT gateway and standalone proxy. `wt-git-proxy` is
-released from this workspace but is not part of `wts` or a WT guest.
-
 `wt-installer-support` contains host file, command runner, and SSH credential
-handling shared by the regular WT and standalone Git proxy installers.
+handling shared by the WT installer.
 
 `wt-guest` owns guest lifecycle and the fixed guest identity. Its server-side
-runtime calls image-installed helpers for SSH access, Git author transfer,
-agent tooling, and virtiofs SSH authorized-keys mounts.
+runtime calls image-installed helpers for SSH access, optional Git author
+transfer, and virtiofs SSH authorized-keys mounts.
 
-The guest relay polls Byobu panes in the guest `wt-host` session, then
-sends each pane's bounded rendered terminal frame, screen fingerprint, freshness,
+The guest relay polls Byobu panes in the guest `wt-host` session, then sends
+each pane's bounded rendered terminal frame, screen fingerprint, freshness,
 current working directory, checked-out Git branch when available, and Byobu
 window index and name through its authenticated server connection. `wts` owns
 those observations and keeps each world's complete latest snapshot only in
@@ -82,7 +73,8 @@ them locally.
 
 Provisioning is intentionally restart-only. WT does not resume an interrupted
 sequence or repair partial guest state. Remove a failed world and create it
-again from the guest image.
+again from the guest image. After upgrading WT, run `make nuke` and reinstall;
+there is no migration path for prior installs.
 
 ## State
 
@@ -94,6 +86,4 @@ again from the guest image.
 - KVM machine files: the configured libvirt worlds directories
 
 Each registry record is a guest with its resources, backend, disk, and SSH
-endpoint. Agent-tool requests are scoped by resolving the accepted vsock peer
-CID to a currently active WT libvirt domain and deriving the world UUID from
-that domain's name.
+endpoint.

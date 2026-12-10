@@ -39,14 +39,13 @@ help menu; `Esc` closes it.
 
 The Worlds activity shows cards with each world's status, resources, and
 actionable details. Each card lists its observed Byobu panes and shows a
-running world as idle when none has changed recently. It also shows up to three
-recent Git repositories recorded for the world, with writes before reads. Live
-refreshes cards only for Byobu panes in the guest `wt-host` session. Each
-preview is the latest captured frame for its exact observed pane, independent of
-the currently selected Byobu tab or world SSH playback screen. `Enter` or left
-click on a Live preview verifies and selects its matching pane in Byobu,
-then opens that world's full Byobu view. The focus request reuses the playback
-connection's SSH control master.
+running world as idle when none has changed recently. Live refreshes cards
+only for Byobu panes in the guest `wt-host` session. Each preview is the
+latest captured frame for its exact observed pane, independent of the currently
+selected Byobu tab or world SSH playback screen. `Enter` or left click on a
+Live preview verifies and selects its matching pane in Byobu, then opens that
+world's full Byobu view. The focus request reuses the playback connection's
+SSH control master.
 
 World creation and deletion continue in the background after their forms are
 confirmed. Both show the same progress notification in the top-right corner;
@@ -60,14 +59,14 @@ when their world stops or the server restarts. Cards return with the next guest
 observation from a running world. The bottom right of a Live card shows the
 observed current working directory and, when its `.git` folder exists, the
 checked-out branch. The pane panel identifies the foreground process only; it
-does not infer an agent session lifecycle or application liveness. Liveness
-classification changes only when a successful
-pane update is applied, so a retained observation cannot age from `CHANGING` to
-`STATIC` or `IDLE`. After one minute without a successful pane update, World
-cards show `CONNECTION LOST · NO PANE UPDATE`. Failed pane-context queries leave
-existing cards intact and show the query error in red beside the last successful
-update time. The Worlds and Live footer labels show when their latest snapshot
-was applied in UTC, or `Updating…` before the first snapshot arrives.
+does not infer application liveness. Liveness classification changes only when
+a successful pane update is applied, so a retained observation cannot age from
+`CHANGING` to `STATIC` or `IDLE`. After one minute without a successful pane
+update, World cards show `CONNECTION LOST · NO PANE UPDATE`. Failed
+pane-context queries leave existing cards intact and show the query error in
+red beside the last successful update time. The Worlds and Live footer labels
+show when their latest snapshot was applied in UTC, or `Updating…` before the
+first snapshot arrives.
 
 Known terminal-compatibility gaps are TODOs to fix:
 

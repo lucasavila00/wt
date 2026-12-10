@@ -1,9 +1,9 @@
 # wt
 
-WT runs Ubuntu guests on KVM. Each world boots from a verified golden
-image with persistent storage, managed SSH, shared terminal-pane observation,
-and scoped Git
-access.
+WT runs Ubuntu guests on KVM. Each world boots from a verified golden image
+with persistent storage, managed SSH, and shared terminal-pane observation
+(Live). The `wt` TUI is a nested-tmux multiplexer over those worlds (Byobu with
+a recent tmux backend in the guest).
 
 WT uses three runtime-specific commands: `wt` is the user-facing client, `wts`
 is the server daemon and setup tool, and `wtg` is the guest runtime baked into

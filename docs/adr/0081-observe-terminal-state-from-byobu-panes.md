@@ -5,9 +5,10 @@
 
 ## Context
 
-WT needs shared live previews of interactive agent panes without tracking
-an agent application's lifecycle. A world's playback PTY shows only its selected
-Byobu pane, so it cannot supply independent previews of every observed pane.
+WT needs shared live previews of interactive Byobu panes for the multiplexer
+Control UI without tracking an application's lifecycle. A world's playback PTY
+shows only its selected Byobu pane, so it cannot supply independent previews of
+every observed pane.
 
 ## Decision
 
@@ -33,8 +34,7 @@ with the window index available for ordering and disambiguation. Names and
 indexes are presentation data; the exact pane target remains the identity.
 
 Stale or missing observations mean unavailable terminal data, not application
-exit. No agent lifecycle hook, thread ID, or rollout scan supplies live state.
-Authentication and per-world session storage are separate infrastructure.
+exit. No application lifecycle hook supplies live state.
 
 ## Consequences
 

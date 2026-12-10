@@ -13,7 +13,7 @@ does not cancel world provisioning.
 
 - Create, list, get, start, stop, and delete operations for guests.
 - Guest lifecycle dispatch.
-- In-process Git and provider gateway service.
+- In-memory Live pane observations from the guest relay.
 - SSH authorized-key publication.
 - SQLite world, capacity, and disk registry.
 - In-memory coordination of concurrent world operations.
@@ -28,6 +28,7 @@ It does not listen on TCP, manage SSH authentication, or implement KVM lifecycle
 | `/etc/wt/server.toml` | Strict runtime configuration |
 | `/etc/wt/capacity.toml` | Shared CPU, RAM, and disk limits |
 | `~/.local/state/wt/instances.db` | User registry |
+
 Accepted provisioning operations survive client disconnects. A daemon crash or
 restart marks interrupted operations `error` at startup; cleanup requires
 `wt rm`.

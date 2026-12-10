@@ -12,7 +12,7 @@ operator recipe.
 ## Images
 
 `wt-server-installer` builds one minimal guest image from the pinned Ubuntu
-source inside a temporary KVM guest. The final image contains Git, OpenSSH,
+source inside a temporary KVM guest. The final image contains OpenSSH,
 QEMU guest support, Byobu with a recent tmux backend, and WT's guest helpers.
 Build-only packages and bootstrap state are removed before publication.
 
@@ -24,7 +24,7 @@ existing world overlays.
 
 The image owns `wt:wt` at UID/GID `1001:1001`, `/home/wt`, the shared Byobu
 workspace profile, and the static `wtg` guest runtime. Provisioning validates
-that foundation and applies only world-specific SSH, Git author, and gateway
+that foundation and applies only world-specific SSH and optional Git author
 state.
 
 Byobu is the only supported guest multiplexer wrapper; tmux is installed and
