@@ -37,5 +37,5 @@ choosing colors independently.
 ## Verification
 
 Test the shared selected-card border style and active activity-rail styles
-directly. Snapshot tests continue to cover the complete rendered Worlds, Codex,
-and Live card views.
+directly. Snapshot tests continue to cover the complete rendered Worlds and
+Live card views.

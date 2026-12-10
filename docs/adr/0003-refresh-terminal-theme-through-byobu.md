@@ -38,17 +38,18 @@ Keep Byobu in the guest. Keep the existing OSC 52 settings. Add:
 set-option -g focus-events on
 ```
 
-Do not add Codex handling. Do not use raw passthrough. Do not fake a resize.
+Do not use raw passthrough. Do not fake a resize.
 
 ## Verification
 
-- Same Codex process changes dark to light and light to dark after focus returns.
+- The same interactive process changes dark to light and light to dark after
+  focus returns.
 - OSC 10 and OSC 11 return the new Ghostty colors.
 - OSC 52 clipboard still works.
 
 ## Consequences
 
-- Theme changes work through the normal Ghostty, tmux, and Codex protocols.
+- Theme changes work through the normal Ghostty and tmux protocols.
 - WT owns a pinned tmux build because Ubuntu 24.04 tmux is too old.
 - Ubuntu's tmux package stays installed for package policy and runtime files.
 - Image preparation preserves tmux across sysprep.

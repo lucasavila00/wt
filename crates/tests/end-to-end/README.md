@@ -5,7 +5,6 @@ Cross-crate tests. This package contains no production code.
 | Test | Backend |
 |------|---------|
 | Service behavior | Injected `WorldWorker` |
-| Standalone Git proxy | Real Git and two local OpenSSH hops |
 | Full lifecycle | Production `wt-libvirt-kvm` and local KVM |
 
 The workspace suite skips the ignored real-system lifecycle test:
@@ -39,10 +38,10 @@ The test server remains installed after the tests. Local `wt` commands identify
 it, `wt shell` displays a test-server badge, and remote OpenSSH WT clients are
 rejected.
 
-Each harness uses a unique gateway port, temporary server and capacity
-configuration, a disposable overlay on the installed golden image, local Git
-and provider fixtures, and an isolated database. These values make individual
-runs deterministic; they are not a second installation namespace.
+Each harness uses temporary server and capacity configuration, a disposable
+overlay on the installed golden image, and an isolated database. These values
+make individual runs deterministic; they are not a second installation
+namespace.
 
 To verify an image prepared from another install input:
 
@@ -52,9 +51,8 @@ make e2e-tests KVM_INSTALL_CONFIG=/path/to/install-input.toml
 
 ## KVM test host
 
-`make e2e-tests` creates disposable provider credentials and a placeholder
-Codex fixture under `~/.config/wt/kvm-test`. `test_server = true` never reads
-the active `~/.codex/auth.json` or sessions.
+`make e2e-tests` creates disposable fixtures under `~/.config/wt/kvm-test`.
+`test_server = true` marks the installed server as a disposable test install.
 
 Run the destructive installed-server flow:
 
@@ -62,9 +60,10 @@ Run the destructive installed-server flow:
 make e2e-tests
 ```
 
-The KVM suite creates worlds through the API and through `wt shell`. It verifies
-the minimal golden image and Byobu stack, scoped Git traffic, agent tools,
-stop/start persistence, gateway restart, vsock peer identity, and cleanup.
+The KVM suite creates worlds through the control plane and through `wt shell`.
+It verifies the minimal golden image and Byobu stack, stop/start persistence,
+Live pane observation, and cleanup.
 
 Installation, image rebuild, `make clear`, and `make nuke` cannot run
-concurrently with KVM E2E.
+concurrently with KVM E2E. After upgrading WT, prefer `make nuke` and a fresh
+install; there is no migration path.

@@ -15,12 +15,6 @@ world cannot run that build reliably. It is also a poor place for the cold Rust
 and image builds: an attempted run spent 6 minutes 37 seconds compiling and
 bootstrapping before it reached KVM.
 
-WT worlds expose Codex authentication through a symlink. The native-installer
-bootstrap test previously validated the development server configuration and
-therefore rejected that managed symlink before the KVM suite could start. That
-validation is unrelated to the test's native-libvirt linkage assertion and is
-already performed with the isolated E2E configuration by `make e2e-tests`.
-
 ## Decision
 
 Support full KVM E2E inside a suitably sized WT world when the host exposes
