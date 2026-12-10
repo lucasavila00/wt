@@ -7,7 +7,7 @@ fn setup_messages_explain_the_operation() {
     WT server is ready.
     Config: ./server.toml
     Service started: wts
-    Next: configure a WT client, then run `wt new`.
+    Next: configure a WT client, then run `wt new NAME`.
     ");
 }
 

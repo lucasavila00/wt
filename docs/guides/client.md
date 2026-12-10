@@ -28,10 +28,12 @@ reserved for managed SSH.
 
 | Command | Result |
 |---------|--------|
-| `wt new` | Interactively create a world and open its Byobu workspace |
+| `wt new NAME` | Create a world, wait until it accepts SSH, and open its Byobu workspace |
 | `wt ls` | List status, resources, and disk use |
 | `wt start NAME` | Start the existing guest and disk |
 | `wt stop NAME` | Shut down the guest and keep its disk |
+| `wt exec NAME -- CMD...` | Run a command in the guest and exit with its status |
+| `wt cp SRC... DEST` | Copy files between the workstation and one world |
 | `wt ssh NAME` | Sync managed aliases and connect to Byobu |
 | `wt code NAME` | Sync managed aliases and open the direct guest in VS Code |
 | `wt shell` | Open all accessible worlds in one terminal workspace |
@@ -59,8 +61,49 @@ are never sent to the server. Every world receives the workstation's global
 Git `user.name` and `user.email`; creation stops before contacting the server
 when either value is missing.
 
+`wt new NAME` takes `--context`, `--vcpus`, `--memory MIB`, and `--disk GIB`;
+`--context` is required when several contexts are configured. It never
+prompts. It opens SSH only when standard input and output are terminals and
+`--no-attach` and `--json` are absent. The interactive form lives in `wt shell`.
+
 Provisioning is not resumable. Remove a failed world with `wt rm`, then create
 its replacement from the golden image.
+
+## Scripting and agents
+
+Every command except `wt shell` runs without prompts. `wt ls --json` prints a
+JSON array, and `wt new`, `wt start`, and `wt stop` accept `--json` to print
+the resulting world. Each world object has `context`, `name`, `target`
+(`CONTEXT.WORLD`), `world_id`, `status`, `vcpus`, `memory_mib`, `disk_gib`,
+`disk_usage_bytes`, `guest_ip`, `last_error`, and `ssh_alias` (the `-direct`
+alias, or `null` without SSH access).
+
+`wt exec` runs one command in a running world. Arguments after `--` are passed
+as an argument vector, quoted for the guest shell; use `bash -c` for pipelines.
+Standard input is forwarded and output streams as it is produced. `-t`
+allocates a terminal, `--cwd DIR` changes directory (`~/` is the guest home),
+and `--env KEY=VALUE` exports a variable. `wt exec` exits with the command's
+status, or `255` when WT or SSH fails before the command runs.
+
+`wt cp` copies with `scp -p`, so file modes survive, and `-r` copies
+directories. The world side is `[CONTEXT.]WORLD:PATH`; a colon before any slash
+marks it, so prefix a local path that contains a colon with `./`. All sources
+and the destination must cross between the workstation and one world. Use it to
+bring your own credentials into a world:
+
+```bash
+wt new scratch --no-attach --json
+wt cp ~/.config/gh/hosts.yml scratch:~/.config/gh/hosts.yml
+wt exec scratch -- gh repo clone owner/repo
+wt exec scratch --cwd ~/repo -- make test
+wt cp scratch:~/repo/report.xml ./
+wt rm scratch
+```
+
+`exec` and `cp` resolve names like `start` and `stop`: `CONTEXT.WORLD` always
+works and contacts only that context, while a short name must be unique across
+every reachable context. They connect with the world's current host keys and
+jump host directly, so they do not depend on the managed SSH inventory.
 
 ## Managed SSH
 

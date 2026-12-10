@@ -1,30 +1,18 @@
-use anyhow::{bail, Context as _, Result};
-use crossterm::event::{
-    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
-    Event, KeyCode, KeyEvent, KeyEventKind,
-};
-use crossterm::execute;
-use nix::sys::signal::{self, SaFlags, SigAction, SigHandler, SigSet, Signal};
+use anyhow::Result;
+use crossterm::event::{self, Event, KeyCode, KeyEvent};
 use ratatui::layout::{Alignment, Constraint, Layout, Margin, Rect};
 use ratatui::style::{Color, Style};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph, Wrap};
 use std::collections::BTreeSet;
-use std::io::IsTerminal as _;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
 use wt_client::config::ClientConfig;
 use wt_control_protocol::{Capacity, CapacityResource, World, WorldName};
 
-use crate::git_author::read_git_author;
-
 mod form;
+pub(crate) mod headless;
 mod task;
 
 pub(crate) use form::{Action as FormAction, Form, Input};
 use task::{Task, TaskEvent};
-
-const INPUT_POLL: Duration = Duration::from_millis(50);
-static CANCELLED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Debug)]
 pub(crate) struct Created {
@@ -260,47 +248,6 @@ impl Flow {
     }
 }
 
-pub(crate) fn run(config: &ClientConfig) -> Result<Created> {
-    if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
-        bail!("`wt new` requires an interactive terminal");
-    }
-    let inventory = crate::inventory::list_all(config);
-    let used_names = inventory
-        .worlds
-        .into_iter()
-        .map(|item| item.world.name.to_string())
-        .collect();
-    let mut flow = prepare(config, &used_names, inventory.capacity_by_context)?;
-    let _signals = install_cancel_handlers()?;
-    let mut terminal = ratatui::init();
-    if let Err(error) = execute!(
-        terminal.backend_mut(),
-        EnableBracketedPaste,
-        EnableMouseCapture
-    ) {
-        ratatui::restore();
-        return Err(error).context("enable terminal input for world creation");
-    }
-    let result = run_loop(&mut terminal, &mut flow, config);
-    let input_result = execute!(
-        terminal.backend_mut(),
-        DisableMouseCapture,
-        DisableBracketedPaste
-    )
-    .context("disable terminal input for world creation");
-    ratatui::restore();
-    result.and_then(|created| input_result.map(|()| created))
-}
-
-pub(crate) fn prepare(
-    config: &ClientConfig,
-    used_names: &BTreeSet<String>,
-    capacities: std::collections::BTreeMap<String, wt_control_protocol::ResourceCapacity>,
-) -> Result<Flow> {
-    let author = read_git_author()?;
-    prepare_with_author(config, author, used_names, capacities)
-}
-
 pub(crate) fn prepare_with_author(
     config: &ClientConfig,
     author: crate::git_author::GitAuthor,
@@ -308,48 +255,6 @@ pub(crate) fn prepare_with_author(
     capacities: std::collections::BTreeMap<String, wt_control_protocol::ResourceCapacity>,
 ) -> Result<Flow> {
     Form::new(config, author, used_names, capacities).map(Flow::new)
-}
-
-fn run_loop(
-    terminal: &mut ratatui::DefaultTerminal,
-    flow: &mut Flow,
-    config: &ClientConfig,
-) -> Result<Created> {
-    loop {
-        if CANCELLED.load(Ordering::SeqCst) {
-            bail!("creation cancelled");
-        }
-        match flow.poll() {
-            FlowAction::Submit(_) => unreachable!("tasks do not submit forms"),
-            FlowAction::Created(created) => return Ok(*created),
-            FlowAction::Failed(error) => bail!(error),
-            FlowAction::Cancel => bail!("creation cancelled"),
-            FlowAction::Cancelling => {}
-            FlowAction::None => {}
-            FlowAction::Changed => {}
-        }
-        terminal.draw(|frame| flow.render(frame, frame.area()))?;
-        if !event::poll(INPUT_POLL).context("poll world creation input")? {
-            continue;
-        }
-        let action = match event::read().context("read world creation input")? {
-            Event::Key(key) if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
-                flow.handle_key(key, config)
-            }
-            Event::Paste(text) => flow.handle_paste(&text),
-            Event::Mouse(mouse) => flow.handle_mouse(mouse, terminal.size()?.into()),
-            _ => FlowAction::None,
-        };
-        match action {
-            FlowAction::Submit(input) => *flow = Flow::start(config, input)?,
-            FlowAction::None => {}
-            FlowAction::Changed => {}
-            FlowAction::Cancel => bail!("creation cancelled"),
-            FlowAction::Cancelling => {}
-            FlowAction::Created(created) => return Ok(*created),
-            FlowAction::Failed(error) => bail!(error),
-        }
-    }
 }
 
 fn render_status(
@@ -390,36 +295,4 @@ pub(crate) fn capacity_message(context: &str, name: &WorldName, capacity: &Capac
         "{context} has {} {unit} of {} {unit} world {resource} reserved; {name} requests {} {unit}.\nFree capacity with `wt ls` and `wt stop CONTEXT.WORLD` or `wt rm CONTEXT.WORLD`.",
         capacity.reserved, capacity.total, capacity.requested
     )
-}
-
-extern "C" fn cancel_prompt(_: i32) {
-    CANCELLED.store(true, Ordering::SeqCst);
-}
-
-struct SignalGuard(Vec<(Signal, SigAction)>);
-
-impl Drop for SignalGuard {
-    fn drop(&mut self) {
-        for (signal, action) in &self.0 {
-            // SAFETY: restore the action returned by the matching sigaction call.
-            let _ = unsafe { signal::sigaction(*signal, action) };
-        }
-    }
-}
-
-fn install_cancel_handlers() -> Result<SignalGuard> {
-    CANCELLED.store(false, Ordering::SeqCst);
-    let action = SigAction::new(
-        SigHandler::Handler(cancel_prompt),
-        SaFlags::empty(),
-        SigSet::empty(),
-    );
-    let mut previous = Vec::new();
-    for signal in [Signal::SIGINT, Signal::SIGTERM, Signal::SIGHUP] {
-        // SAFETY: the handler only stores to a lock-free atomic.
-        let old = unsafe { signal::sigaction(signal, &action) }
-            .with_context(|| format!("install {signal} handler"))?;
-        previous.push((signal, old));
-    }
-    Ok(SignalGuard(previous))
 }

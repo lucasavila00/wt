@@ -1,13 +1,15 @@
 use anyhow::{bail, Context as _, Result};
 use clap::{Parser, Subcommand};
+use serde::Serialize;
 use std::fmt::Write as _;
-use std::io::Write;
+use std::io::{IsTerminal as _, Write};
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::process::Command as ProcessCommand;
 use wt_client::config::ContextKind;
 use wt_client::config::{ClientConfig, Context};
 use wt_client::inventory::{self, ContextWorld};
+use wt_client::remote::{self, Access};
 use wt_client::transport::ContextError;
 use wt_control_protocol::{ApiRequest, Operation, Response};
 
@@ -30,18 +32,79 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Create a world.
-    New,
+    /// Create a world and wait until it accepts SSH.
+    New {
+        name: String,
+        /// Context for the world; required when several are configured.
+        #[arg(long)]
+        context: Option<String>,
+        /// Virtual CPUs.
+        #[arg(long)]
+        vcpus: Option<u32>,
+        /// Memory in MiB.
+        #[arg(long, value_name = "MIB")]
+        memory: Option<u64>,
+        /// Disk size in GiB.
+        #[arg(long, value_name = "GIB")]
+        disk: Option<u64>,
+        /// Do not open SSH after creation.
+        #[arg(long)]
+        no_attach: bool,
+        /// Print the created world as JSON instead of attaching.
+        #[arg(long)]
+        json: bool,
+    },
     /// List worlds across every configured context.
-    Ls,
+    Ls {
+        /// Print worlds as a JSON array.
+        #[arg(long)]
+        json: bool,
+    },
     /// Remove a world.
     Rm { name: String },
     /// Change a world's name without changing its identity or disk.
     Rename { name: String, new_name: String },
     /// Start a stopped world.
-    Start { name: String },
+    Start {
+        name: String,
+        /// Print the world as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Stop a guest.
-    Stop { name: String },
+    Stop {
+        name: String,
+        /// Print the world as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run a command in a world and exit with its status (255 when wt or
+    /// SSH fails before the command runs).
+    Exec {
+        /// Allocate a terminal for interactive commands.
+        #[arg(short = 't', long)]
+        tty: bool,
+        /// Guest directory to run in; `~/` is the guest home.
+        #[arg(long, value_name = "DIR")]
+        cwd: Option<String>,
+        /// Set an environment variable for the command.
+        #[arg(long, value_name = "KEY=VALUE", value_parser = wt_client::remote::parse_env)]
+        env: Vec<(String, String)>,
+        /// World as `WORLD` or `CONTEXT.WORLD`.
+        name: String,
+        /// Command and arguments, after `--`.
+        #[arg(last = true, required = true, value_name = "COMMAND")]
+        command: Vec<String>,
+    },
+    /// Copy files between the workstation and a world, preserving modes.
+    Cp {
+        /// Copy directories recursively.
+        #[arg(short = 'r', long)]
+        recursive: bool,
+        /// Sources, then the destination; the world side is `[CONTEXT.]WORLD:PATH`.
+        #[arg(required = true, num_args = 2.., value_name = "SRC... DEST")]
+        paths: Vec<String>,
+    },
     /// Open a world in VS Code Remote-SSH.
     Code { name: String },
     /// Synchronize SSH aliases and connect to a world.
@@ -55,24 +118,58 @@ enum Command {
 }
 
 fn main() {
-    if let Err(error) = run_from(std::env::args_os().collect()) {
-        eprintln!("wt: {error:#}");
-        std::process::exit(1);
+    let command = Cli::parse().command;
+    let failure_code = if matches!(command, Command::Exec { .. }) {
+        EXEC_FAILURE
+    } else {
+        1
+    };
+    match run(command) {
+        Ok(code) => std::process::exit(code),
+        Err(error) => {
+            eprintln!("wt: {error:#}");
+            std::process::exit(failure_code);
+        }
     }
 }
 
-fn run_from(args: Vec<std::ffi::OsString>) -> Result<()> {
-    let command = Cli::parse_from(args).command;
+/// Exit status of `wt exec` when the command could not run, matching
+/// OpenSSH's own connection-failure status.
+const EXEC_FAILURE: i32 = 255;
+
+fn run(command: Command) -> Result<i32> {
     let config = ClientConfig::load()?;
     let test_server = local_test_server(&config);
     if test_server {
         eprintln!("{TEST_SERVER_WARNING}");
     }
     match command {
-        Command::New => {
-            let created = create::run(&config)?;
+        Command::New {
+            name,
+            context,
+            vcpus,
+            memory,
+            disk,
+            no_attach,
+            json,
+        } => {
+            let created = create::headless::run(
+                &config,
+                create::headless::Request {
+                    name,
+                    context,
+                    vcpus,
+                    memory_mib: memory,
+                    disk_gib: disk,
+                },
+            )?;
+            warn_if_sync_skipped(&config)?;
             let context = created.context;
             let world = created.world;
+            if json {
+                print_json(&world_json(&context, &world, None))?;
+                return Ok(0);
+            }
             println!(
                 "{}.{}\t{}\t{}",
                 context,
@@ -84,15 +181,20 @@ fn run_from(args: Vec<std::ffi::OsString>) -> Result<()> {
                 .ssh
                 .as_ref()
                 .context("created world has no SSH endpoint")?;
-            println!("\nOpening: ssh {}.{}", context, world.name);
-            println!("Direct: ssh {}.{}-direct", context, world.name);
+            println!("\nDirect: ssh {}.{}-direct", context, world.name);
             println!("Endpoint: {}@{}:{}", ssh.user, ssh.host, ssh.port);
+            let attach =
+                !no_attach && std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+            if !attach {
+                return Ok(0);
+            }
+            println!("Opening: ssh {}.{}", context, world.name);
             std::io::stdout().flush()?;
             let target = format!("{}.{}", context, world.name);
             return Err(ProcessCommand::new("ssh").arg(&target).exec())
                 .with_context(|| format!("exec ssh {target}"));
         }
-        Command::Ls => {
+        Command::Ls { json } => {
             let report = inventory::list_all(&config);
             if report.failures.len() == config.contexts.len() {
                 return Err(context_failures(
@@ -101,7 +203,16 @@ fn run_from(args: Vec<std::ffi::OsString>) -> Result<()> {
                     None,
                 ));
             }
-            print!("{}", format_worlds(&report.worlds));
+            if json {
+                let worlds = report
+                    .worlds
+                    .iter()
+                    .map(|item| world_json(&item.context, &item.world, item.disk_usage_bytes))
+                    .collect::<Vec<_>>();
+                print_json(&worlds)?;
+            } else {
+                print!("{}", format_worlds(&report.worlds));
+            }
             std::io::stdout().flush()?;
             if report.failures.is_empty() {
                 wt_client::ssh::sync(&config, &report.worlds)?;
@@ -161,7 +272,7 @@ fn run_from(args: Vec<std::ffi::OsString>) -> Result<()> {
             warn_if_sync_skipped(&config)?;
             println!("renamed {}.{} to {}", context.name, old_name, world.name);
         }
-        Command::Start { name } => {
+        Command::Start { name, json } => {
             let (context, world_name) = resolve_operation_target(&config, &name)?;
             let world = wt_client::transport::call(
                 context,
@@ -182,9 +293,13 @@ fn run_from(args: Vec<std::ffi::OsString>) -> Result<()> {
                 bail!("helper returned the wrong response to start");
             };
             warn_if_sync_skipped(&config)?;
-            println!("started {}.{} ({})", context.name, world_name, world.status);
+            if json {
+                print_json(&world_json(&context.name, &world, None))?;
+            } else {
+                println!("started {}.{} ({})", context.name, world_name, world.status);
+            }
         }
-        Command::Stop { name } => {
+        Command::Stop { name, json } => {
             let (context, world_name) = resolve_operation_target(&config, &name)?;
             let world = wt_client::transport::call(
                 context,
@@ -205,7 +320,11 @@ fn run_from(args: Vec<std::ffi::OsString>) -> Result<()> {
                 bail!("helper returned the wrong response to stop");
             };
             warn_if_sync_skipped(&config)?;
-            println!("stopped {}.{} ({})", context.name, world_name, world.status);
+            if json {
+                print_json(&world_json(&context.name, &world, None))?;
+            } else {
+                println!("stopped {}.{} ({})", context.name, world_name, world.status);
+            }
         }
         Command::Code { name } => code::open(&config, &name)?,
         Command::Ssh { name } => wt_client::connection::ssh(&config, &name)?,
@@ -214,8 +333,97 @@ fn run_from(args: Vec<std::ffi::OsString>) -> Result<()> {
             let path = sync_complete_inventory(&config)?;
             println!("updated {}", path.display());
         }
+        Command::Exec {
+            tty,
+            cwd,
+            env,
+            name,
+            command,
+        } => {
+            let (context, world) = resolve_world(&config, &name)?;
+            let access = Access::new(context, &world)?;
+            let request = remote::ExecRequest {
+                tty,
+                cwd,
+                env,
+                command,
+            };
+            return remote::run("ssh", &remote::exec_args(&access, &request));
+        }
+        Command::Cp { recursive, paths } => {
+            let (destination, sources) = paths.split_last().expect("clap requires two paths");
+            let plan = remote::CopyPlan::new(sources, destination)?;
+            let (context, world) = resolve_world(&config, &plan.target)?;
+            let access = Access::new(context, &world)?;
+            return remote::run("scp", &remote::copy_args(&access, &plan, recursive));
+        }
         Command::Diagnostics => print_diagnostics(&config),
     }
+    Ok(0)
+}
+
+/// Resolves `target` like the lifecycle commands and reads the world's
+/// current SSH access from its context.
+fn resolve_world<'a>(
+    config: &'a ClientConfig,
+    target: &str,
+) -> Result<(&'a Context, wt_control_protocol::World)> {
+    let (context, name) = resolve_operation_target(config, target)?;
+    let response =
+        wt_client::transport::call(context, &ApiRequest::new(Operation::GetWorld { name }))?;
+    let Response::World { world } = response else {
+        bail!("helper returned the wrong response while resolving {target}");
+    };
+    Ok((context, *world))
+}
+
+/// Stable machine-readable world record for `--json` output.
+#[derive(Debug, Serialize)]
+struct WorldJson<'a> {
+    context: &'a str,
+    name: &'a str,
+    target: String,
+    world_id: &'a wt_control_protocol::WorldId,
+    status: wt_control_protocol::WorldStatus,
+    vcpus: u32,
+    memory_mib: u64,
+    disk_gib: u64,
+    disk_usage_bytes: Option<u64>,
+    guest_ip: Option<&'a str>,
+    last_error: Option<&'a str>,
+    ssh_alias: Option<String>,
+}
+
+fn world_json<'a>(
+    context: &'a str,
+    world: &'a wt_control_protocol::World,
+    disk_usage_bytes: Option<u64>,
+) -> WorldJson<'a> {
+    let target = format!("{context}.{}", world.name);
+    let has_ssh = matches!(
+        world.status,
+        wt_control_protocol::WorldStatus::Running | wt_control_protocol::WorldStatus::Error
+    ) && world.ssh.is_some();
+    WorldJson {
+        context,
+        name: world.name.as_str(),
+        ssh_alias: has_ssh.then(|| format!("{target}-direct")),
+        target,
+        world_id: &world.world_id,
+        status: world.status,
+        vcpus: world.vcpus,
+        memory_mib: world.memory_mib,
+        disk_gib: world.disk_gib,
+        disk_usage_bytes,
+        guest_ip: world.guest_ip.as_deref(),
+        last_error: world.last_error.as_deref(),
+    }
+}
+
+fn print_json(value: &impl Serialize) -> Result<()> {
+    let mut stdout = std::io::stdout().lock();
+    serde_json::to_writer_pretty(&mut stdout, value)?;
+    writeln!(stdout)?;
     Ok(())
 }
 

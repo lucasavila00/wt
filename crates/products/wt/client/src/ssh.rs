@@ -1,5 +1,5 @@
 use crate::atomic_file;
-use crate::config::{validate_ssh_host, ClientConfig, ContextKind};
+use crate::config::{validate_ssh_host, ClientConfig, Context as ClientContext, ContextKind};
 use crate::inventory::{name_counts, ContextWorld};
 use crate::ssh_config;
 use anyhow::{bail, Context, Result};
@@ -55,18 +55,13 @@ fn sync_in_home(
         let context = client_config
             .context(&item.context)
             .with_context(|| format!("missing client context {}", item.context))?;
-        let (proxy_jump, compression) = match &context.kind {
-            ContextKind::BareMetalLocal => (String::new(), "no"),
-            ContextKind::BareMetalSsh { host } => {
-                validate_ssh_host(&context.name, host)?;
-                (format!("  ProxyJump {host}\n"), "yes")
-            }
-        };
         let known_hosts_file = ssh_quote(&known_hosts_path);
         let unique_name = counts.get(world.name.as_str()) == Some(&1);
         let guest_shell = format!("BYOBU_ALT_TITLE='{qualified}' /usr/local/bin/wt-guest-shell");
-        let guest_common =
-            guest_options(ssh, &qualified, &known_hosts_file, compression, &proxy_jump);
+        let guest_common: String = guest_settings(context, ssh, &qualified, &known_hosts_file)?
+            .into_iter()
+            .map(|(key, value)| format!("  {key} {value}\n"))
+            .collect();
         config.push_str(&format!(
             "\nHost {qualified}\n{guest_common}  RequestTTY force\n  RemoteCommand {guest_shell}\n\nHost {qualified}-direct\n{guest_common}"
         ));
@@ -96,20 +91,41 @@ pub fn has_alias(item: &ContextWorld) -> bool {
         && item.world.ssh.is_some()
 }
 
-fn guest_options(
+/// OpenSSH settings for direct access to a guest, shared by the managed
+/// inventory and by `wt exec`/`wt cp`. Local contexts have no `ProxyJump`.
+pub(crate) fn guest_settings(
+    context: &ClientContext,
     ssh: &wt_control_protocol::SshAccess,
     host_key_alias: &str,
     known_hosts_file: &str,
-    compression: &str,
-    proxy_jump: &str,
-) -> String {
-    format!(
-        "  HostName {}\n  User {}\n  Port {}\n  HostKeyAlias {host_key_alias}\n  UserKnownHostsFile {known_hosts_file}\n  StrictHostKeyChecking yes\n  Compression {compression}\n  ServerAliveInterval 30\n  ServerAliveCountMax 3\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n{proxy_jump}",
-        ssh.host, ssh.user, ssh.port,
-    )
+) -> Result<Vec<(&'static str, String)>> {
+    let (proxy_jump, compression) = match &context.kind {
+        ContextKind::BareMetalLocal => (None, "no"),
+        ContextKind::BareMetalSsh { host } => {
+            validate_ssh_host(&context.name, host)?;
+            (Some(host.clone()), "yes")
+        }
+    };
+    let mut settings = vec![
+        ("HostName", ssh.host.clone()),
+        ("User", ssh.user.clone()),
+        ("Port", ssh.port.to_string()),
+        ("HostKeyAlias", host_key_alias.to_owned()),
+        ("UserKnownHostsFile", known_hosts_file.to_owned()),
+        ("StrictHostKeyChecking", "yes".to_owned()),
+        ("Compression", compression.to_owned()),
+        ("ServerAliveInterval", "30".to_owned()),
+        ("ServerAliveCountMax", "3".to_owned()),
+        ("PasswordAuthentication", "no".to_owned()),
+        ("KbdInteractiveAuthentication", "no".to_owned()),
+    ];
+    if let Some(host) = proxy_jump {
+        settings.push(("ProxyJump", host));
+    }
+    Ok(settings)
 }
 
-fn append_known_host(
+pub(crate) fn append_known_host(
     known_hosts: &mut String,
     alias: &str,
     key: &str,
@@ -131,7 +147,7 @@ fn ensure_directory(path: &Path) -> Result<()> {
         .with_context(|| format!("set permissions on {}", path.display()))
 }
 
-fn ssh_quote(path: &Path) -> String {
+pub(crate) fn ssh_quote(path: &Path) -> String {
     format!(
         "\"{}\"",
         path.display()
