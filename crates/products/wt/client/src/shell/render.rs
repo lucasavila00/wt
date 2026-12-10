@@ -445,7 +445,7 @@ mod tests {
                 git_branch: Some("wt/world-card-action-log".into()),
                 render: PaneRender {
                     window_index: 1,
-                    window_name: "codex".into(),
+                    window_name: "shell".into(),
                     frame: pane_frame(
                         &[
                             "$ cargo test -p wt-client",
@@ -495,7 +495,7 @@ mod tests {
                 git_branch: Some("wt/live-pane-cwd".into()),
                 render: wt_control_protocol::PaneRender {
                     window_index: 0,
-                    window_name: "codex".into(),
+                    window_name: "shell".into(),
                     frame: wt_control_protocol::PaneFrame {
                         rows: 1,
                         columns: 1,

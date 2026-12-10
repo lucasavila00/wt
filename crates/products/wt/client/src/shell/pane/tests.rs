@@ -11,7 +11,7 @@ fn observation(world: &ShellWorld, created_at_unix_ms: i64) -> PaneObservation {
         git_branch: None,
         changed_at_unix_ms: now_unix_ms(),
         observed_at_unix_ms: now_unix_ms(),
-        render: render(0, "codex"),
+        render: render(0, "shell"),
     }
 }
 
@@ -78,7 +78,7 @@ fn attaches_each_card_to_its_observed_frame() {
     let mut pane = observation(&world, 1);
     pane.render = wt_control_protocol::PaneRender {
         window_index: 0,
-        window_name: "codex".into(),
+        window_name: "shell".into(),
         frame: frame.clone(),
     };
 

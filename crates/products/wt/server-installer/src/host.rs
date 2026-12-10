@@ -1,6 +1,6 @@
+use crate::support::Runner;
 use anyhow::{Context, Result};
 use std::path::Path;
-use wt_installer_support::Runner;
 use wt_server::ServerConfig;
 
 const WT_IDENTITY_CONTRACT: &[u8] = include_bytes!("../../../../../assets/server/wt-identity.sh");

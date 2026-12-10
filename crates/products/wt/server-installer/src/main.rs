@@ -2,11 +2,12 @@ mod host;
 mod image;
 mod install_input;
 mod server;
+mod support;
 
+use crate::support::SystemRunner;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
-use wt_installer_support::SystemRunner;
 
 #[derive(Debug, Parser)]
 #[command(name = "wts", version = wt_control_protocol::BUILD_DESCRIPTION)]

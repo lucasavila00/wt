@@ -5,7 +5,7 @@ The Cargo workspace is organized around the WT KVM + multiplexer product.
 ```text
 crates/products/wt/{client,control-protocol,server,guest,observation}
 crates/products/wt/server-installer
-crates/shared/{libvirt-kvm,workload-registry,installer-support,world}
+crates/shared/{libvirt-kvm,workload-registry,world}
 crates/tests/end-to-end
 ```
 

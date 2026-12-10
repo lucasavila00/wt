@@ -2,8 +2,7 @@
 
 Ubuntu 24.04 amd64 server installer and world-image builder.
 
-Its runner, secure file installation, path handling, and SSH credential logic
-come from `wt-installer-support`.
+Host runner, secure file installation, and path checks live in this crate.
 
 ```text
 wts validate --config PATH

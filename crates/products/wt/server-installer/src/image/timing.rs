@@ -1,7 +1,7 @@
+use crate::support::Runner;
 use anyhow::Result;
 use std::process::Command;
 use std::time::Instant;
-use wt_installer_support::Runner;
 
 pub(super) fn timed<T>(action: &str, operation: impl FnOnce() -> Result<T>) -> Result<T> {
     println!("Image phase: {action}...");
