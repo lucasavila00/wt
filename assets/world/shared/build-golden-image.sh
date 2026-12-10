@@ -36,7 +36,7 @@ test "$(getent passwd "$WT_USER" | cut -d: -f6)" = "$WT_HOME"
 
 phase "installing terminal build dependencies"
 /bin/sh /var/tmp/wt-install-packages.sh \
-    build-essential pkg-config libevent-dev libncurses-dev
+    build-essential pkg-config bison libevent-dev libncurses-dev
 
 phase "installing Byobu and its tmux backend"
 /bin/sh /var/tmp/wt-install-terminal.sh
@@ -77,7 +77,7 @@ cmp /usr/share/terminfo/g/ghostty /usr/share/terminfo/x/xterm-ghostty
 TERM=ghostty tput colors >/dev/null
 TERM=xterm-ghostty tput colors >/dev/null
 DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y \
-    build-essential pkg-config libevent-dev libncurses-dev
+    build-essential pkg-config bison libevent-dev libncurses-dev
 DEBIAN_FRONTEND=noninteractive apt-get purge -y \
     cloud-init cloud-initramfs-copymods cloud-initramfs-dyn-netconf
 DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y
