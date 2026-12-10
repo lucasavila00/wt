@@ -5,7 +5,6 @@ mod create;
 mod pane;
 #[cfg(test)]
 mod rename_tests;
-mod reports;
 mod validation;
 
 pub use capacity::{Capacity, CapacityResource};
@@ -14,7 +13,6 @@ pub use pane::{
     PaneCell, PaneColor, PaneFrame, PaneObservation, PaneRender, MAX_PANE_CELL_TEXT_BYTES,
     MAX_PANE_FRAME_CELLS, MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS, MAX_PANE_WINDOW_NAME_BYTES,
 };
-pub use reports::{AgentToolReport, AgentToolReportKind};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
@@ -22,7 +20,7 @@ use thiserror::Error;
 pub use validation::{InvalidWorldName, WorldName};
 pub use wt_world::WorldId;
 
-pub const PROTOCOL_VERSION: u32 = 23;
+pub const PROTOCOL_VERSION: u32 = 24;
 pub const BUILD_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const GIT_COMMIT_SHA: &str = env!("WT_GIT_COMMIT_SHA");
 pub const BUILD_DESCRIPTION: &str = concat!(
@@ -102,8 +100,6 @@ pub enum Operation {
     StartWorld { world_id: WorldId },
     StopWorld { world_id: WorldId },
     DeleteWorld { world_id: WorldId },
-    ListAgentToolReports,
-    ClearAgentToolReports,
     ListPaneObservations,
 }
 
@@ -162,14 +158,6 @@ pub enum Response {
         capacity: ResourceCapacity,
         #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
         disk_usage_bytes: std::collections::BTreeMap<WorldId, u64>,
-        #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-        agent_tool_report_counts: std::collections::BTreeMap<WorldId, u64>,
-    },
-    AgentToolReports {
-        reports: Vec<AgentToolReport>,
-    },
-    AgentToolReportsCleared {
-        count: u64,
     },
     PaneObservations {
         panes: Vec<PaneObservation>,
@@ -461,7 +449,7 @@ mod tests {
         }));
         insta::assert_snapshot!(serde_json::to_string_pretty(&response).unwrap(), @r###"
         {
-          "protocol_version": 23,
+          "protocol_version": 24,
           "outcome": "error",
           "error": {
             "code": "capacity",
@@ -497,7 +485,7 @@ mod tests {
           "memory_mib": 4096,
           "name": "build-world",
           "operation": "create_world",
-          "protocol_version": 23,
+          "protocol_version": 24,
           "vcpus": 2
         }
         "###);
@@ -553,7 +541,7 @@ mod tests {
     fn progress_is_a_line_delimited_wire_event() {
         insta::assert_snapshot!(serde_json::to_string_pretty(&ApiProgress::new("Waiting for the guest transport...".into())).unwrap(), @r###"
         {
-          "protocol_version": 23,
+          "protocol_version": 24,
           "event": "progress",
           "message": "Waiting for the guest transport..."
         }
@@ -573,11 +561,11 @@ mod tests {
         insta::assert_snapshot!(serde_json::to_string_pretty(&(request, response)).unwrap(), @r###"
         [
           {
-            "protocol_version": 23,
+            "protocol_version": 24,
             "operation": "server_info"
           },
           {
-            "protocol_version": 23,
+            "protocol_version": 24,
             "outcome": "ok",
             "response": {
               "response": "server_info",
