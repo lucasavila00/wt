@@ -1,5 +1,4 @@
 mod builder;
-mod cache;
 mod console;
 mod probe;
 mod recipe;
@@ -36,8 +35,6 @@ use wt_server::ServerConfig;
 
 const SOURCE_IMAGE_NAME: &str = "ubuntu-24.04-server-cloudimg-amd64.img";
 const BUILD_NAME: &str = "wt-image-build";
-const DEVELOPMENT_TOOLS_CACHE_BUILD_NAME: &str = "wt-development-tools-cache-build";
-const DEVELOPMENT_TOOLS_CACHE_NAME: &str = "wt-development-tools.qcow2";
 const GUEST_IMAGE_BUILD: &[u8] = include_bytes!("../../../../../assets/world/guest/build-image.sh");
 const GUEST_SHELL: &[u8] = include_bytes!("../../../../../assets/world/guest/shell.sh");
 const GUEST_PREPARE: &[u8] = include_bytes!("../../../../../assets/world/guest/prepare.sh");
@@ -53,7 +50,6 @@ struct ImageManifest {
     guest_identity: wt_guest::GuestIdentity,
     golden_sha256: String,
     packages: PackageVersions,
-    development_tools: PackageVersions,
 }
 
 pub(crate) fn ensure(
@@ -188,15 +184,7 @@ fn build_image(
     println!("Building guest golden image from verified source inputs.");
     let build_dir = server.libvirt.worlds_dir.join(BUILD_NAME);
 
-    let cache_build_dir = server
-        .libvirt
-        .worlds_dir
-        .join(DEVELOPMENT_TOOLS_CACHE_BUILD_NAME);
-    if build_dir.exists()
-        || cache_build_dir.exists()
-        || domain_exists(runner, BUILD_NAME)?
-        || domain_exists(runner, DEVELOPMENT_TOOLS_CACHE_BUILD_NAME)?
-    {
+    if build_dir.exists() || domain_exists(runner, BUILD_NAME)? {
         bail!("stale image build state exists for {BUILD_NAME}");
     }
     fs::create_dir(&build_dir).context("create image build directory")?;
@@ -252,26 +240,12 @@ fn build_image_inner<R: Runner>(context: &BuildContext<'_, R>, build_dir: &Path)
                 .map(|(source, guest_path)| StagedInput { source, guest_path }),
         )
         .collect::<Vec<_>>();
-    let source = cache::ensure(context)?;
     let spec = BuildSpec {
         name: BUILD_NAME,
-        main_recipe: CACHED_IMAGE_BUILD,
+        main_recipe: GOLDEN_IMAGE_BUILD,
         guest_recipe: GUEST_IMAGE_BUILD,
     };
-    let cached_context = BuildContext {
-        runner: context.runner,
-        input: context.input,
-        server: context.server,
-        source: &source,
-        byobu: context.byobu,
-    };
-    let paths = run_kvm_build(
-        &cached_context,
-        build_dir,
-        &spec,
-        &extra_inputs,
-        BuildSource::ReusableImage,
-    )?;
+    let paths = run_kvm_build(context, build_dir, &spec, &extra_inputs)?;
     let package_output = runner.timed_text(
         cmd!(
             "sudo",
@@ -289,17 +263,6 @@ fn build_image_inner<R: Runner>(context: &BuildContext<'_, R>, build_dir: &Path)
         .collect::<Vec<_>>()
         .join(", ");
     println!("Validated guest image packages: {package_summary}");
-    let development_tool_output = runner.timed_text(
-        cmd!(
-            "sudo",
-            "virt-cat",
-            "-a",
-            &paths.disk,
-            "/var/lib/wt-image-development-tools",
-        ),
-        "read installed guest development tool versions",
-    )?;
-    let development_tools = recipe.parse_development_tool_versions(&development_tool_output)?;
 
     finalize_reusable_image(runner, &paths)?;
     let tmux_version = runner.timed_text(
@@ -331,21 +294,6 @@ fn build_image_inner<R: Runner>(context: &BuildContext<'_, R>, build_dir: &Path)
     let finalized_packages = recipe.parse_package_versions(&finalized_package_output)?;
     if finalized_packages != packages {
         bail!("finalized image package versions changed during sanitization");
-    }
-    let finalized_development_tool_output = runner.timed_text(
-        cmd!(
-            "sudo",
-            "virt-cat",
-            "-a",
-            &paths.disk,
-            "/var/lib/wt-image-development-tools",
-        ),
-        "revalidate finalized guest development tool versions",
-    )?;
-    if recipe.parse_development_tool_versions(&finalized_development_tool_output)?
-        != development_tools
-    {
-        bail!("finalized image development tool versions changed during sanitization");
     }
     let user = User::from_uid(Uid::effective())
         .context("look up server user")?
@@ -380,7 +328,6 @@ fn build_image_inner<R: Runner>(context: &BuildContext<'_, R>, build_dir: &Path)
         guest_identity: wt_guest::GUEST_IDENTITY,
         golden_sha256: timed("hash compacted guest image", || sha_file(&paths.prepared))?,
         packages,
-        development_tools,
     };
     let publication = timed("stage guest image publication", || {
         stage_publication(runner, &paths.prepared, &server.image.path, &manifest)
@@ -418,9 +365,6 @@ pub(crate) fn verify_installed_image(image_path: &Path, manifest_path: &Path) ->
     recipe
         .validate_package_versions(&manifest.packages)
         .context("installed image package provenance differs")?;
-    recipe
-        .validate_development_tool_versions(&manifest.development_tools)
-        .context("installed image development tool provenance differs")?;
     require_sha(
         image_path,
         &manifest.golden_sha256,

@@ -92,6 +92,10 @@ pub(in crate::image) fn verify_guest_contract(runner: &impl Runner, disk: &Path)
         bail!("finalized image does not contain the required guest group");
     }
 
+    let byobu = runner.output(cmd!("sudo", "virt-ls", "-a", disk, "/usr/bin/byobu-tmux"))?;
+    if !byobu.status.success() {
+        bail!("finalized image does not contain /usr/bin/byobu-tmux");
+    }
     let color = runner.output(cmd!(
         "sudo",
         "virt-cat",

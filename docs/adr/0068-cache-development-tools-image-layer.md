@@ -1,6 +1,6 @@
 # ADR 0068: Reuse a host-local development-tools base image
 
-- Status: Accepted
+- Status: Superseded; the development-tools image cache was removed. Golden images are minimal (OS + Byobu/tmux + SSH + WT guest helpers).
 - Date: 2026-08-23
 
 ## Context
