@@ -8,7 +8,7 @@ path = "/var/lib/wt/images/wt-guest-ubuntu-24.04-amd64.qcow2"
 network = "default"
 worlds_dir = "/var/lib/libvirt/images/wt"
 
-[agent_tools]
+[observation]
 vsock_port = 18017
 
 [guest]

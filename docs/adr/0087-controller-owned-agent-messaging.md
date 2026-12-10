@@ -12,4 +12,4 @@ bounded command transport.
 
 This decision is withdrawn together with controller execution. WT has no parent
 mailbox and no `exec_world` / `wt api` surface for controllers. Keep Live pane
-observation as multiplexer UX.
+observation as multiplexer UX in `wt-observation`.

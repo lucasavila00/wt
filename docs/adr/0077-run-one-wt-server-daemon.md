@@ -18,10 +18,11 @@ Run one persistent server service, `wts.service`. `wts` owns:
 - in-process Live pane observation intake from the guest relay;
 - watching and atomically publishing shared SSH authorized keys.
 
-The server starts each responsibility during startup, reports its readiness as
-part of server readiness, and stops all of them during one orderly shutdown. A
-failure that prevents a required responsibility from running fails the server
-instead of leaving a partially available installation.
+Remove any standalone host observation service and path-triggered SSH-key
+service pairs. The server starts each responsibility during startup, reports its
+readiness as part of server readiness, and stops all of them during one orderly
+shutdown. A failure that prevents a required responsibility from running fails
+the server instead of leaving a partially available installation.
 
 Keep internal components and task boundaries. Consolidating service ownership
 does not require one event loop, shared mutable state, or unstructured error

@@ -154,14 +154,14 @@ pub(super) struct BuildEnvironment<'a> {
     pub(super) byobu_color_sha256: &'a str,
     pub(super) access_sha256: &'a str,
     pub(super) git_author_sha256: &'a str,
-    pub(super) agent_tools_sha256: &'a str,
+    pub(super) observation_relay_sha256: &'a str,
     pub(super) mount_shared_files_sha256: &'a str,
 }
 
 impl BuildEnvironment<'_> {
     pub(super) fn render(&self) -> String {
         format!(
-        "WT_IMAGE_KIND='{}'\nWT_USER='{}'\nWT_GROUP='{}'\nWT_UID='{}'\nWT_GID='{}'\nWT_HOME='{}'\nBYOBU_VERSION='{}'\nBYOBU_SHA256='{}'\nTMUX_VERSION='{}'\nTMUX_SHA256='{}'\nNCURSES_TERM_DEB='{}'\nNCURSES_TERM_SHA256='{}'\nGHOSTTY_TERMINFO_SHA256='{}'\nTMUX_CONFIG_SHA256='{}'\nBYOBU_COLOR_SHA256='{}'\nACCESS_SHA256='{}'\nGIT_AUTHOR_SHA256='{}'\nAGENT_TOOLS_SHA256='{}'\nMOUNT_SHARED_FILES_SHA256='{}'\n",
+        "WT_IMAGE_KIND='{}'\nWT_USER='{}'\nWT_GROUP='{}'\nWT_UID='{}'\nWT_GID='{}'\nWT_HOME='{}'\nBYOBU_VERSION='{}'\nBYOBU_SHA256='{}'\nTMUX_VERSION='{}'\nTMUX_SHA256='{}'\nNCURSES_TERM_DEB='{}'\nNCURSES_TERM_SHA256='{}'\nGHOSTTY_TERMINFO_SHA256='{}'\nTMUX_CONFIG_SHA256='{}'\nBYOBU_COLOR_SHA256='{}'\nACCESS_SHA256='{}'\nGIT_AUTHOR_SHA256='{}'\nOBSERVATION_RELAY_SHA256='{}'\nMOUNT_SHARED_FILES_SHA256='{}'\n",
         self.kind,
         wt_guest::GUEST_USER,
         wt_guest::GUEST_GROUP,
@@ -179,7 +179,7 @@ impl BuildEnvironment<'_> {
         self.byobu_color_sha256,
         self.access_sha256,
         self.git_author_sha256,
-        self.agent_tools_sha256,
+        self.observation_relay_sha256,
         self.mount_shared_files_sha256,
     )
     }
@@ -216,7 +216,7 @@ mod tests {
                 byobu_color_sha256: "byobu-color-sha",
                 access_sha256: "access-sha",
                 git_author_sha256: "git-author-sha",
-                agent_tools_sha256: "agent-tools-sha",
+                observation_relay_sha256: "observation-relay-sha",
                 mount_shared_files_sha256: "mount-shared-files-sha",
             }
             .render(),
@@ -238,7 +238,7 @@ TMUX_CONFIG_SHA256='tmux-config-sha'
 BYOBU_COLOR_SHA256='byobu-color-sha'
 ACCESS_SHA256='access-sha'
 GIT_AUTHOR_SHA256='git-author-sha'
-AGENT_TOOLS_SHA256='agent-tools-sha'
+OBSERVATION_RELAY_SHA256='observation-relay-sha'
 MOUNT_SHARED_FILES_SHA256='mount-shared-files-sha'
 "###
         );

@@ -96,7 +96,7 @@ build_disk_gib = 8
 [libvirt]
 network = "default"
 worlds_dir = "/var/lib/wt/worlds"
-[agent_tools]
+[observation]
 vsock_port = 18017
 [guest]
 boot_timeout_seconds = 30
@@ -119,7 +119,7 @@ binary_dir = "/opt/wt bin"
     User=wt
     Group=wt
     Environment="HOME=/home/wt"
-    Environment="WT_AGENT_TOOL_VSOCK_PORT=18017"
+    Environment="WT_OBSERVATION_VSOCK_PORT=18017"
     ExecStart="/opt/wt bin/wts" serve
     Restart=on-failure
     RuntimeDirectory=wt

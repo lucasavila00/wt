@@ -72,7 +72,7 @@ for domain in "${domains[@]}"; do
 done
 
 rm -rf "$HOME/.local/state/wt" "$HOME/.ssh/wt"
-sudo rm -rf /etc/wt /var/lib/wt/agent-tools /var/lib/libvirt/images/wt
+sudo rm -rf /etc/wt /var/lib/wt/agent-tools /var/lib/wt/observation /var/lib/libvirt/images/wt
 kvm_gid=$(getent group kvm | cut -d: -f3)
 if [[ -z $kvm_gid ]]; then
     echo "kvm group not found" >&2
@@ -86,7 +86,7 @@ if virsh -c qemu:///system list --all --name | awk '/^wt-/{found=1} END {exit !f
     echo "WT domains remain after cleanup" >&2
     failed=1
 fi
-for path in "$HOME/.local/state/wt" "$HOME/.ssh/wt" /etc/wt /var/lib/wt/agent-tools; do
+for path in "$HOME/.local/state/wt" "$HOME/.ssh/wt" /etc/wt /var/lib/wt/agent-tools /var/lib/wt/observation; do
     if [[ -e $path ]]; then
         echo "WT state remains after cleanup: $path" >&2
         failed=1

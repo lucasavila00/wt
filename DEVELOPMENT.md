@@ -62,10 +62,8 @@ Review the development install input, then install from an interactive terminal:
 scripts/install-server --config examples/server-config/wt-server.development.toml
 ```
 
-Residual `[agent_tools].vsock_port` in the sample remains only until the
-agent-tools residue cleanup relocates Live observation; it is not a provider
-Git product. If setup changes group membership, log out, reconnect, and rerun
-the command.
+`[observation].vsock_port` configures the Live pane-observation vsock endpoint.
+If setup changes group membership, log out, reconnect, and rerun the command.
 
 ## Install the client
 

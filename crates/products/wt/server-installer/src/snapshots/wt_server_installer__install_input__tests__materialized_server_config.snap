@@ -12,7 +12,7 @@ path = "/var/lib/wt/images/host.qcow2"
 network = "default"
 worlds_dir = "/var/lib/libvirt/images/wt"
 
-[agent_tools]
+[observation]
 vsock_port = 18017
 
 [guest]

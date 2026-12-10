@@ -24,8 +24,8 @@ creation progress events.
 
 | Scope | Crates |
 |-------|--------|
-| WT | `wt-client`, `wt-control-protocol`, `wt-server`, `wt-guest`, `wt-server-installer` |
-| Shared | `wt-libvirt-kvm`, `wt-workload-registry`, `wt-installer-support` |
+| WT | `wt-client`, `wt-control-protocol`, `wt-server`, `wt-guest`, `wt-observation`, `wt-server-installer` |
+| Shared | `wt-libvirt-kvm`, `wt-workload-registry`, `wt-installer-support`, `wt-world` |
 | Tests | `wt-end-to-end-tests` |
 
 Installed WT executables are named by runtime: `wt` is the client, `wts` is
@@ -37,14 +37,15 @@ handling shared by the WT installer.
 
 `wt-guest` owns guest lifecycle and the fixed guest identity. Its server-side
 runtime calls image-installed helpers for SSH access, optional Git author
-transfer, and virtiofs SSH authorized-keys mounts.
+transfer, pane-observation relay install, and virtiofs SSH authorized-keys
+mounts.
 
-The guest relay polls Byobu panes in the guest `wt-host` session, then sends
-each pane's bounded rendered terminal frame, screen fingerprint, freshness,
-current working directory, checked-out Git branch when available, and Byobu
-window index and name through its authenticated server connection. `wts` owns
-those observations and keeps each world's complete latest snapshot only in
-memory. No live pane observation is registry state.
+`wt-observation` owns Live pane observation: the guest relay polls Byobu panes
+in the guest `wt-host` session, then sends each pane's bounded rendered
+terminal frame, screen fingerprint, freshness, current working directory,
+checked-out Git branch when available, and Byobu window index and name through
+its authenticated server connection. `wts` keeps each world's complete latest
+snapshot only in memory. No live pane observation is registry state.
 
 ## Shell playback
 

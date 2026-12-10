@@ -18,7 +18,7 @@ build_disk_gib = 32
 network = "default"
 worlds_dir = "/var/lib/libvirt/images/wt"
 
-[agent_tools]
+[observation]
 vsock_port = 18017
 
 [guest]

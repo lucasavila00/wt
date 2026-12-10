@@ -23,7 +23,7 @@ fn shell_creates_and_deletes_a_real_world() {
         ("HOME", harness.temp.path().as_os_str().to_os_string()),
         ("PATH", path),
         (
-            "WT_AGENT_TOOL_TEST_CONTROL_SOCKET",
+            "WT_OBSERVATION_TEST_CONTROL_SOCKET",
             harness
                 .temp
                 .path()

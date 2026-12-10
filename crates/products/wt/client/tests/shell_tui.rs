@@ -339,8 +339,7 @@ fn world_cards_correlate_observed_byobu_panes_and_show_idle_worlds() -> Result<(
         .wait_for_text("session: local.existing")?
         .press(Key::Tab)?
         .wait_for_text("IDLE · NO RECENT PANE CHANGE")?
-        .wait_for_text("Pane · window “codex” · STATIC")?
-        .wait_for_text("No recorded actions")?;
+        .wait_for_text("Pane · window “codex” · STATIC")?;
     Ok(())
 }
 

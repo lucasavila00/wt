@@ -1,18 +1,10 @@
 [package]
-name = "wt-agent-tool-gateway"
+name = "wt-observation"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "Pane observation gateway for WT worlds"
-
-[[bin]]
-name = "wt-agent-tool-gateway"
-path = "src/bin/gateway.rs"
-
-[[bin]]
-name = "wt-agent-tool-gateway-relay"
-path = "src/bin/relay.rs"
+description = "Pane observation for WT worlds"
 
 [dependencies]
 wt-control-protocol = { workspace = true }

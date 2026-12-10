@@ -7,7 +7,7 @@ use wt_control_protocol::{CreateWorld, WorldId, WorldName};
 use wt_guest::{GuestAccess, WorldInspection, WorldProvisionSpec, WorldWorker};
 use wt_libvirt_kvm::WorkerError;
 use wt_server::operations::Operations;
-use wt_server::service::{AgentToolGateway, Service};
+use wt_server::service::{PaneObservationStore, Service};
 use wt_workload_registry::Store;
 
 #[derive(Clone, Default)]
@@ -34,11 +34,11 @@ pub(crate) struct Gateway {
     pub(crate) deactivated_worlds: Arc<Mutex<Vec<WorldId>>>,
 }
 
-impl AgentToolGateway for Gateway {
+impl PaneObservationStore for Gateway {
     fn pane_observations(
         &self,
         _world_id: WorldId,
-    ) -> Result<Vec<wt_agent_tool_gateway::PaneObservationSnapshot>, String> {
+    ) -> Result<Vec<wt_observation::PaneObservationSnapshot>, String> {
         Ok(Vec::new())
     }
 

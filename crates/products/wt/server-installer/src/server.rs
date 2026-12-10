@@ -374,8 +374,8 @@ WantedBy=multi-user.target\n",
         systemd_quote(&format!("HOME={SERVER_HOME}")),
         systemd_quote(&format!(
             "{}={}",
-            wt_server::AGENT_TOOL_VSOCK_PORT_ENV,
-            server.agent_tools.vsock_port
+            wt_server::OBSERVATION_VSOCK_PORT_ENV,
+            server.observation.vsock_port
         )),
         systemd_quote(&executable.display().to_string()),
     )

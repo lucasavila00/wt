@@ -1,4 +1,42 @@
-use super::*;
+use crate::{
+    ClientOperation, ControlRequest, ControlResponse, DuplexStream, TransportRequest,
+    TransportResponse, PROTOCOL_VERSION,
+};
+use anyhow::{bail, Context, Result};
+use std::io::{Read, Write};
+use std::sync::{Arc, Mutex};
+use uuid::Uuid;
+use wt_world::WorldId;
+
+#[derive(Clone)]
+pub struct Gateway {
+    world_state: Arc<Mutex<WorldState>>,
+}
+
+#[derive(Default)]
+struct WorldState {
+    snapshots: std::collections::BTreeMap<WorldId, Vec<PaneObservationSnapshot>>,
+    inactive_worlds: std::collections::BTreeSet<WorldId>,
+    generations: std::collections::BTreeMap<WorldId, u64>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaneObservationSnapshot {
+    pub tmux_session: String,
+    pub pane_id: String,
+    screen_fingerprint: String,
+    pub cwd: String,
+    pub git_branch: Option<String>,
+    pub changed_at_unix_ms: i64,
+    pub observed_at_unix_ms: i64,
+    pub render: wt_control_protocol::PaneRender,
+}
+
+#[derive(Debug)]
+struct AuthorizedWorld {
+    world_id: WorldId,
+    pane_generation: u64,
+}
 
 impl Gateway {
     pub fn open() -> Self {
@@ -56,7 +94,7 @@ impl Gateway {
         }
     }
 
-    pub(super) fn store_pane_observations(
+    fn store_pane_observations(
         &self,
         panes: &[crate::PaneObservation],
         authorized: &AuthorizedWorld,
@@ -129,7 +167,7 @@ impl Gateway {
     fn authorize(&self, request: &TransportRequest, world_id: WorldId) -> Result<AuthorizedWorld> {
         if request.protocol_version != PROTOCOL_VERSION {
             bail!(
-                "unsupported gateway protocol version {}; expected {PROTOCOL_VERSION}",
+                "unsupported observation protocol version {}; expected {PROTOCOL_VERSION}",
                 request.protocol_version
             );
         }
@@ -138,7 +176,7 @@ impl Gateway {
             .lock()
             .map_err(|_| anyhow::anyhow!("pane observation lock poisoned"))?;
         if observations.inactive_worlds.contains(&world_id) {
-            bail!("agent tools are inactive for this world");
+            bail!("pane observations are inactive for this world");
         }
         let pane_generation =
             if matches!(&request.operation, ClientOperation::PaneObservations { .. }) {
@@ -224,4 +262,100 @@ fn parse_world_id(world_id: &str) -> Result<WorldId> {
 }
 
 #[cfg(test)]
-mod tests;
+mod tests {
+    use super::*;
+    use wt_control_protocol::{PaneCell, PaneColor, PaneFrame};
+
+    #[test]
+    fn pane_observations_are_complete_transient_world_snapshots() {
+        let frame = PaneFrame {
+            rows: 1,
+            columns: 1,
+            cells: vec![PaneCell {
+                text: "C".into(),
+                foreground: PaneColor::Default,
+                background: PaneColor::Default,
+                bold: false,
+                italic: false,
+                underlined: false,
+                inverse: false,
+            }],
+        };
+        let panes = [crate::PaneObservation {
+            tmux_session: "wt-host".into(),
+            pane_id: "%1".into(),
+            window_index: 0,
+            window_name: "shell".into(),
+            screen_fingerprint: "a".repeat(64),
+            cwd: "/home/wt".into(),
+            git_branch: None,
+            frame: frame.clone(),
+        }];
+        let world_id = Uuid::nil().into();
+        let mut observations = std::collections::BTreeMap::new();
+
+        replace_pane_observations(&mut observations, world_id, &panes, 10);
+        assert_eq!(observations[&world_id][0].render.frame, frame);
+        assert_eq!(observations[&world_id][0].changed_at_unix_ms, 10);
+
+        let mut renamed = panes[0].clone();
+        renamed.window_index = 1;
+        renamed.window_name = "make".into();
+        renamed.cwd = "/home/wt/wt".into();
+        replace_pane_observations(&mut observations, world_id, &[renamed.clone()], 20);
+        assert_eq!(observations[&world_id][0].changed_at_unix_ms, 10);
+        assert_eq!(observations[&world_id][0].observed_at_unix_ms, 20);
+        assert_eq!(observations[&world_id][0].render.window_index, 1);
+        assert_eq!(observations[&world_id][0].render.window_name, "make");
+        assert_eq!(observations[&world_id][0].cwd, "/home/wt/wt");
+
+        renamed.screen_fingerprint = "b".repeat(64);
+        replace_pane_observations(&mut observations, world_id, &[renamed], 30);
+        assert_eq!(observations[&world_id][0].changed_at_unix_ms, 30);
+
+        replace_pane_observations(&mut observations, world_id, &[], 40);
+        assert!(!observations.contains_key(&world_id));
+    }
+
+    #[test]
+    fn world_run_epochs_reject_stale_and_inactive_pane_reports() {
+        let gateway = Gateway::open();
+        let world_uuid = Uuid::new_v4();
+        let world_id = world_uuid.into();
+        let request = TransportRequest {
+            protocol_version: PROTOCOL_VERSION,
+            operation: ClientOperation::PaneObservations { panes: Vec::new() },
+        };
+        let authorized = gateway.authorize(&request, world_id).unwrap();
+
+        assert!(
+            gateway
+                .control(ControlRequest::DeactivateWorld {
+                    world_id: world_uuid.to_string(),
+                })
+                .unwrap()
+                .ok
+        );
+        assert!(gateway
+            .store_pane_observations(&[], &authorized)
+            .unwrap_err()
+            .to_string()
+            .contains("expired world run"));
+
+        let inactive = gateway.authorize(&request, world_id).unwrap_err();
+        assert!(inactive
+            .to_string()
+            .contains("pane observations are inactive for this world"));
+
+        assert!(
+            gateway
+                .control(ControlRequest::ActivateWorld {
+                    world_id: world_uuid.to_string(),
+                })
+                .unwrap()
+                .ok
+        );
+        let authorized = gateway.authorize(&request, world_id).unwrap();
+        gateway.store_pane_observations(&[], &authorized).unwrap();
+    }
+}

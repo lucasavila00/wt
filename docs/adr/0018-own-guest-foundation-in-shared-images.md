@@ -11,10 +11,10 @@ The golden image owns the guest foundation:
   mount helpers;
 - a strict image-build result marker recording the identity contract.
 
-`wt-guest` validates this foundation and applies per-world SSH keys and
-optional Git author state. It does not create or repair a missing image
-contract. Provisioning has no checkpoints; remove a failed world and create a
-fresh disk.
+`wt-guest` validates this foundation and applies per-world SSH keys, optional
+Git author state, and observation vsock access. It does not create or repair a
+missing image contract. Provisioning has no checkpoints; remove a failed world
+and create a fresh disk.
 
 The reusable image contains no reusable SSH host keys. Provisioning generates
 per-world keys and proves the one-use readiness login before removing it.
