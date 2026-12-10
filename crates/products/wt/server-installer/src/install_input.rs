@@ -1,9 +1,8 @@
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
-use wt_installer_support::expand_home;
 use wt_server::{
-    AgentToolsConfig, AgentToolsProviderConfig, GuestConfig, ImageConfig, InstallConfig,
-    ServerConfig, ServerLibvirtConfig, DEFAULT_AGENT_TOOL_VSOCK_PORT,
+    AgentToolsConfig, GuestConfig, ImageConfig, InstallConfig, ServerConfig, ServerLibvirtConfig,
+    DEFAULT_AGENT_TOOL_VSOCK_PORT,
 };
 
 /// Install input for `wt-server-installer --config`.
@@ -38,45 +37,20 @@ pub(crate) struct InstallImageConfig {
 pub(crate) struct AgentToolsInstallConfig {
     #[serde(default = "default_agent_tools_vsock_port")]
     pub vsock_port: u32,
-    pub github: Option<AgentToolsProviderInstallConfig>,
-    pub gitlab: Option<AgentToolsProviderInstallConfig>,
 }
 
 fn default_agent_tools_vsock_port() -> u32 {
     DEFAULT_AGENT_TOOL_VSOCK_PORT
 }
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct AgentToolsProviderInstallConfig {
-    pub host: String,
-    pub api_token_file: PathBuf,
-    pub ssh_private_key_file: PathBuf,
-    pub ssh_public_key_file: PathBuf,
-}
-
 impl InstallInput {
     pub(crate) fn load_from(path: &Path) -> Result<Self, String> {
         let contents = std::fs::read_to_string(path)
             .map_err(|error| format!("read install input {}: {error}", path.display()))?;
-        let mut input: Self = toml::from_str(&contents)
+        let input: Self = toml::from_str(&contents)
             .map_err(|error| format!("parse install input {}: {error}", path.display()))?;
-        input.resolve_paths()?;
         input.validate()?;
         Ok(input)
-    }
-
-    fn resolve_paths(&mut self) -> Result<(), String> {
-        for (kind, provider) in self.agent_tools.providers_mut() {
-            for (field, path) in [
-                ("api_token_file", &mut provider.api_token_file),
-                ("ssh_private_key_file", &mut provider.ssh_private_key_file),
-                ("ssh_public_key_file", &mut provider.ssh_public_key_file),
-            ] {
-                *path = expand_home(path, &format!("agent_tools.{kind}.{field}"))?;
-            }
-        }
-        Ok(())
     }
 
     pub(crate) fn validate(&self) -> Result<(), String> {
@@ -118,20 +92,6 @@ impl InstallInput {
             libvirt: self.libvirt.clone(),
             agent_tools: AgentToolsConfig {
                 vsock_port: self.agent_tools.vsock_port,
-                github: self
-                    .agent_tools
-                    .github
-                    .as_ref()
-                    .map(|provider| AgentToolsProviderConfig {
-                        host: provider.host.clone(),
-                    }),
-                gitlab: self
-                    .agent_tools
-                    .gitlab
-                    .as_ref()
-                    .map(|provider| AgentToolsProviderConfig {
-                        host: provider.host.clone(),
-                    }),
             },
             guest: self.guest.clone(),
             install: self.install.clone(),
@@ -144,30 +104,6 @@ impl InstallInput {
 
     pub(crate) fn source_sha256(&self) -> &str {
         &self.image.source_sha256
-    }
-}
-
-impl AgentToolsInstallConfig {
-    pub(crate) fn providers(
-        &self,
-    ) -> impl Iterator<Item = (&'static str, &AgentToolsProviderInstallConfig)> {
-        [
-            ("github", self.github.as_ref()),
-            ("gitlab", self.gitlab.as_ref()),
-        ]
-        .into_iter()
-        .filter_map(|(kind, provider)| provider.map(|provider| (kind, provider)))
-    }
-
-    fn providers_mut(
-        &mut self,
-    ) -> impl Iterator<Item = (&'static str, &mut AgentToolsProviderInstallConfig)> {
-        [
-            ("github", self.github.as_mut()),
-            ("gitlab", self.gitlab.as_mut()),
-        ]
-        .into_iter()
-        .filter_map(|(kind, provider)| provider.map(|provider| (kind, provider)))
     }
 }
 
@@ -210,11 +146,8 @@ build_disk_gib = 32
 network = "default"
 worlds_dir = "/var/lib/libvirt/images/wt"
 
-[agent_tools.github]
-host = "github.com"
-api_token_file = "/tmp/github.token"
-ssh_private_key_file = "/tmp/id_ed25519"
-ssh_public_key_file = "/tmp/id_ed25519.pub"
+[agent_tools]
+vsock_port = 18017
 
 [guest]
 boot_timeout_seconds = 300

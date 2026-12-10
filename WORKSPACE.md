@@ -9,9 +9,9 @@ crates/shared/{libvirt-kvm,workload-registry,installer-support}
 crates/tests/end-to-end
 ```
 
-Residual `agent-tools` / `git-proxy` / `git-smart-protocol` members may still
-appear in `Cargo.toml` until sibling deletion PRs land; they are not part of
-the product surface described above.
+A residual Live observation gateway member may still appear in `Cargo.toml`
+until the agent-tools residue cleanup lands; it is not a separate product
+surface.
 
 `wt-guest` owns guest lifecycle. `wt-libvirt-kvm` owns the supported machine
 implementation and transport contract. `wt-workload-registry` owns persisted

@@ -1,6 +1,5 @@
 //! Shared control-plane wire types for `wt` and server helpers.
 
-mod activity;
 mod capacity;
 mod create;
 mod pane;
@@ -9,9 +8,6 @@ mod rename_tests;
 mod reports;
 mod validation;
 
-pub use activity::{
-    GitActivity, GitActivityKind, GitActivityQuery, WtToolsActivity, WtToolsActivityQuery,
-};
 pub use capacity::{Capacity, CapacityResource};
 pub use create::{validate_create_world_resources, CreateWorld};
 pub use pane::{
@@ -109,8 +105,6 @@ pub enum Operation {
     ListAgentToolReports,
     ClearAgentToolReports,
     ListPaneObservations,
-    ListGitActivity { query: GitActivityQuery },
-    ListWtToolsActivity { query: WtToolsActivityQuery },
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -179,12 +173,6 @@ pub enum Response {
     },
     PaneObservations {
         panes: Vec<PaneObservation>,
-    },
-    GitActivity {
-        activity: Vec<GitActivity>,
-    },
-    WtToolsActivity {
-        activity: Vec<WtToolsActivity>,
     },
     WorldDeleted {
         world_id: WorldId,

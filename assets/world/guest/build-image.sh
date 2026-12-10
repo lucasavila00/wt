@@ -9,7 +9,6 @@ set -eu
 install -m 0755 /var/tmp/wt-guest-shell /usr/local/bin/wt-guest-shell
 install -m 0755 /var/tmp/wt-guest-prepare /usr/local/libexec/wt-guest-prepare
 install -m 0755 /var/tmp/wtg /usr/local/bin/wtg
-ln -s /usr/local/bin/wtg /usr/local/bin/git-remote-wt-agent
 install -d -m 0700 -o "$WT_USER" -g "$WT_GROUP" "$WT_HOME/.local/state/wt"
 
 dpkg-query -W -f='${Package}\t${Version}\n' \

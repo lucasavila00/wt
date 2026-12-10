@@ -6,21 +6,10 @@ as root.
 
 ## Install development dependencies
 
-Install system dependencies with apt, but install Node.js and npm with nvm:
-
 ```bash
 sudo apt-get update
 sudo apt-get install -y shellcheck libvirt-dev
-curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
-export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
-nvm install
-nvm use
-npm ci
 ```
-
-The repository pins Node.js `24.19.0` in `.nvmrc` and npm `11.17.0` in
-`package.json`. Do not install Node.js or npm with apt.
 
 ### KVM E2E host dependencies
 
@@ -73,11 +62,10 @@ Review the development install input, then install from an interactive terminal:
 scripts/install-server --config examples/server-config/wt-server.development.toml
 ```
 
-Residual `[agent_tools]` fields in the sample remain only until sibling cleanup
-PRs remove the gateway stack; they are not part of the KVM + multiplexer
-product. If the SSH key referenced there is encrypted, the installer asks for
-its existing passphrase. If setup changes group membership, log out, reconnect,
-and rerun the command.
+Residual `[agent_tools].vsock_port` in the sample remains only until the
+agent-tools residue cleanup relocates Live observation; it is not a provider
+Git product. If setup changes group membership, log out, reconnect, and rerun
+the command.
 
 ## Install the client
 
@@ -140,10 +128,10 @@ make clear
 
 This destroys `wt-*` domains and removes worlds, the server database, generated
 runtime configuration, and generated SSH inventory. It keeps verified golden
-images, installed services, source credential files, and downloaded image and
-package artifacts. Rerun `scripts/install-server --config PATH` afterward.
+images, installed services, and downloaded image and package artifacts. Rerun
+`scripts/install-server --config PATH` afterward.
 
 Use `make nuke` for a full teardown, including installed golden images,
 services, and downloaded artifacts. After upgrading WT, prefer `make nuke` and
-a fresh install; there is no migration path. Neither target removes source
-credential files or uninstalls packages and binaries.
+a fresh install; there is no migration path. Neither target uninstalls packages
+and binaries.

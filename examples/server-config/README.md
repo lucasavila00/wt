@@ -14,9 +14,9 @@ The `image` section names the guest golden image. Changing strict server
 settings requires `make nuke` followed by reinstalling; there is no migration
 path.
 
-Residual `[agent_tools]` stanzas in the samples remain only until sibling
-cleanup PRs remove the gateway stack. They are not part of the KVM +
-multiplexer product narrative.
+Residual `[agent_tools].vsock_port` in the samples remains only until the
+agent-tools residue cleanup relocates Live observation. It is not a provider
+Git product.
 
 `wt-server.kvm-e2e-install.toml` sets `test_server = true` and uses disposable
 paths under `~/.config/wt/kvm-test`. Never use it with real credentials or
