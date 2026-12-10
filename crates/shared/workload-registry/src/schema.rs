@@ -1,15 +1,6 @@
 // @generated automatically by Diesel CLI.
 
 diesel::table! {
-    agent_tool_reports (id) {
-        id -> Integer,
-        world_id -> Text,
-        kind -> Text,
-        description -> Text,
-    }
-}
-
-diesel::table! {
     worlds (world_id) {
         world_id -> Text,
         vcpus -> BigInt,
@@ -67,14 +58,12 @@ diesel::table! {
     }
 }
 
-diesel::joinable!(agent_tool_reports -> worlds (world_id));
 diesel::joinable!(world_git_activity -> repositories (repository_id));
 diesel::joinable!(world_git_activity -> worlds (world_id));
 diesel::joinable!(world_wt_tools_activity -> repositories (repository_id));
 diesel::joinable!(world_wt_tools_activity -> worlds (world_id));
 
 diesel::allow_tables_to_appear_in_same_query!(
-    agent_tool_reports,
     repositories,
     world_git_activity,
     world_wt_tools_activity,

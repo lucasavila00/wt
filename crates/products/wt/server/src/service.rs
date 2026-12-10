@@ -12,7 +12,6 @@ mod activity;
 mod gateway;
 mod lifecycle;
 mod pane;
-mod reports;
 #[cfg(test)]
 mod tests;
 pub use gateway::AgentToolGateway;
@@ -88,8 +87,6 @@ impl<W: WorldWorker, G: AgentToolGateway> Service<W, G> {
             Operation::StartWorld { world_id } => self.start(owner, world_id),
             Operation::StopWorld { world_id } => self.stop(owner, world_id),
             Operation::DeleteWorld { world_id } => self.delete(owner, world_id),
-            Operation::ListAgentToolReports => self.list_agent_tool_reports(owner),
-            Operation::ClearAgentToolReports => self.clear_agent_tool_reports(owner),
             Operation::ListPaneObservations => self.list_pane_observations(owner),
             Operation::ListGitActivity { query } => self.list_git_activity(owner, query),
             Operation::ListWtToolsActivity { query } => self.list_wt_tools_activity(owner, query),
@@ -236,10 +233,6 @@ impl<W: WorldWorker, G: AgentToolGateway> Service<W, G> {
             disk_usage_bytes.insert(world.world.world_id, usage);
         }
         let worlds = stored.into_iter().map(|stored| stored.world).collect();
-        let agent_tool_report_counts = self
-            .store
-            .agent_tool_report_counts(owner)
-            .map_err(map_store_error)?;
         let reserved = self.store.reserved_resources().map_err(map_store_error)?;
         Ok(Response::Worlds {
             worlds,
@@ -248,7 +241,6 @@ impl<W: WorldWorker, G: AgentToolGateway> Service<W, G> {
                 total: protocol_resources(self.capacity_limit),
             },
             disk_usage_bytes,
-            agent_tool_report_counts,
         })
     }
 

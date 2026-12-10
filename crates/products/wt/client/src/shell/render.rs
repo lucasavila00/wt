@@ -242,7 +242,6 @@ fn draw_worlds(frame: &mut Frame<'_>, area: Rect, model: &ShellModel, creation: 
                     resources,
                     None,
                     &[],
-                    None,
                     false,
                     "Creation in progress",
                     false,
@@ -268,7 +267,6 @@ fn draw_worlds(frame: &mut Frame<'_>, area: Rect, model: &ShellModel, creation: 
         let (icon, color, status) = super::world_card::status(world, liveness);
         grid.render_card(frame, card, |rect, buffer| {
             let panes = super::world_card::pane_lines(world, model.control().panes());
-            let actions = super::world_card::action_lines(world);
             super::world_card::draw(
                 buffer,
                 rect,
@@ -279,7 +277,6 @@ fn draw_worlds(frame: &mut Frame<'_>, area: Rect, model: &ShellModel, creation: 
                 &world.resources,
                 (world.detail != "-").then_some(world.detail.as_str()),
                 &panes,
-                Some(&actions),
                 index == model.active(),
                 "",
                 true,
@@ -417,17 +414,8 @@ mod tests {
     fn snapshots_the_complete_worlds_dashboard() {
         let mut first = super::super::model::ShellWorld::test("ars.clever-turtle", 1);
         first.resources = "2 CPU · 4G · 6G/32G disk".into();
-        first.action_log = super::super::action_log::ActionLog::Loaded(vec![
-            "wtg: opened PR #250 for wt/world-card-action-log · github.com/lucasavila00/wt".into(),
-            "Git: pushed wt/world-card-action-log to github.com/lucasavila00/wt".into(),
-            "wtg: checked CI · github.com/lucasavila00/wt".into(),
-        ]);
         let mut second = super::super::model::ShellWorld::test("ars.nimble-panda", 2);
         second.resources = "2 CPU · 4G · 4.3G/32G disk".into();
-        second.action_log = super::super::action_log::ActionLog::Loaded(vec![
-            "Git: cloned github.com/lucasavila00/diffo".into(),
-            "wtg: created world ars.nimble-panda".into(),
-        ]);
         let mut model = ShellModel::new(vec![first, second]);
         model.show_worlds();
         model.finish_worlds_refresh(Ok("2026-08-28T10:26:08Z".into()));

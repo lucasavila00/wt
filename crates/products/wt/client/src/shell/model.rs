@@ -21,7 +21,6 @@ pub(super) struct ShellWorld {
     pub(super) status: WorldStatus,
     pub(super) resources: String,
     pub(super) detail: String,
-    pub(super) action_log: super::action_log::ActionLog,
 }
 
 #[cfg(test)]
@@ -42,7 +41,6 @@ impl From<&str> for ShellWorld {
             status: WorldStatus::Running,
             resources: "2 CPU · 4G · 1G/32G disk".into(),
             detail: "-".into(),
-            action_log: super::action_log::ActionLog::Loading,
         }
     }
 }
@@ -139,15 +137,6 @@ impl ShellModel {
             .worlds
             .get(self.active)
             .map(|world| world.identity.clone());
-        for world in &mut worlds {
-            if let Some(existing) = self
-                .worlds
-                .iter()
-                .find(|existing| existing.identity == world.identity)
-            {
-                world.action_log = existing.action_log.clone();
-            }
-        }
         self.worlds = worlds;
         self.active = self
             .worlds
@@ -165,26 +154,6 @@ impl ShellModel {
         {
             self.world_menu = None;
         }
-    }
-
-    pub(super) fn apply_action_log(&mut self, update: super::action_log::WorldActionLog) -> bool {
-        let Some(world) = self.worlds.iter_mut().find(|world| {
-            world.identity.context == update.context && world.identity.world_id == update.world_id
-        }) else {
-            return false;
-        };
-        let activity = match update.actions {
-            Some(actions) => super::action_log::ActionLog::Loaded(actions),
-            None if matches!(world.action_log, super::action_log::ActionLog::Loading) => {
-                super::action_log::ActionLog::Unavailable
-            }
-            None => return false,
-        };
-        if world.action_log == activity {
-            return false;
-        }
-        world.action_log = activity;
-        true
     }
 
     pub(super) fn should_quit(&self) -> bool {
@@ -446,54 +415,6 @@ mod tests {
 
         model.reconcile_worlds(vec![world("four"), world("zero")]);
         assert_eq!(model.active_world(), "four");
-    }
-
-    #[test]
-    fn action_log_preserves_loaded_actions_across_failures_and_inventory_refreshes() {
-        let mut model = ShellModel::new(vec![world("one")]);
-        let identity = model.worlds()[0].identity.clone();
-        let actions = vec!["Git: pushed wt/topic to github.com/owner/repository".into()];
-        assert!(
-            model.apply_action_log(super::super::action_log::WorldActionLog {
-                context: identity.context.clone(),
-                world_id: identity.world_id,
-                actions: Some(actions.clone()),
-            })
-        );
-        assert!(
-            !model.apply_action_log(super::super::action_log::WorldActionLog {
-                context: identity.context.clone(),
-                world_id: identity.world_id,
-                actions: None,
-            })
-        );
-
-        let mut refreshed = model.worlds()[0].clone();
-        refreshed.action_log = super::super::action_log::ActionLog::Loading;
-        model.reconcile_worlds(vec![refreshed]);
-
-        assert_eq!(
-            model.worlds()[0].action_log,
-            super::super::action_log::ActionLog::Loaded(actions)
-        );
-    }
-
-    #[test]
-    fn initial_action_log_failure_is_not_reported_as_empty_activity() {
-        let mut model = ShellModel::new(vec![world("one")]);
-        let identity = model.worlds()[0].identity.clone();
-
-        assert!(
-            model.apply_action_log(super::super::action_log::WorldActionLog {
-                context: identity.context,
-                world_id: identity.world_id,
-                actions: None,
-            })
-        );
-        assert_eq!(
-            model.worlds()[0].action_log,
-            super::super::action_log::ActionLog::Unavailable
-        );
     }
 
     #[test]
