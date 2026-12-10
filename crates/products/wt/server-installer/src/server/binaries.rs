@@ -117,20 +117,15 @@ mod tests {
 
     #[test]
     fn static_binaries_must_be_free_of_dynamic_glibc_requirements() {
-        validate_static_elf(
-            "wt-tools",
-            "ELF program headers\n",
-            "No version information\n",
-        )
-        .unwrap();
+        validate_static_elf("wtg", "ELF program headers\n", "No version information\n").unwrap();
 
         insta::assert_snapshot!(
-            validate_static_elf("wt-tools", "  INTERP 0x000000\n", "").unwrap_err(),
-            @"wt-tools is dynamically linked: ELF program interpreter found"
+            validate_static_elf("wtg", "  INTERP 0x000000\n", "").unwrap_err(),
+            @"wtg is dynamically linked: ELF program interpreter found"
         );
         insta::assert_snapshot!(
-            validate_static_elf("wt-tools", "", "Name: GLIBC_2.39\n").unwrap_err(),
-            @"wt-tools is dynamically linked: GLIBC symbol requirement found"
+            validate_static_elf("wtg", "", "Name: GLIBC_2.39\n").unwrap_err(),
+            @"wtg is dynamically linked: GLIBC symbol requirement found"
         );
     }
 }

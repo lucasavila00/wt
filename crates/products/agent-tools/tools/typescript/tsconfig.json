@@ -1,7 +1,0 @@
-{
-  "compilerOptions": {
-    "noEmit": true,
-    "strict": true
-  },
-  "files": ["../src/api/wt-tools-command.ts"]
-}

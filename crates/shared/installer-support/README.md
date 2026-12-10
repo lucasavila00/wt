@@ -7,5 +7,5 @@ mode validation, home-directory expansion, and SSH credential validation and
 preparation. Encrypted private keys are unlocked through an injected
 passphrase prompt and staged in private temporary files.
 
-The crate contains no WT server or Git proxy installation policy. That stays
-in `wt-server-installer` and `wt-git-proxy-installer`.
+The crate contains no WT server installation policy. That stays in
+`wt-server-installer`.

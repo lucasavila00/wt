@@ -58,13 +58,6 @@ pub(in crate::image) fn verify_guest_contract(runner: &impl Runner, disk: &Path)
             bail!("finalized image guest binary differs: {guest_path}");
         }
     }
-    let expected = " /usr/local/bin/git-remote-wt-agent -> /usr/local/bin/wtg";
-    if !binary_listing
-        .lines()
-        .any(|line| line.starts_with("l 0777 ") && line.ends_with(expected))
-    {
-        bail!("finalized image guest alias differs: /usr/local/bin/git-remote-wt-agent");
-    }
 
     let passwd = runner.text(
         cmd!("sudo", "virt-cat", "-a", disk, "/etc/passwd"),
@@ -169,7 +162,7 @@ mod tests {
     fn binary_metadata_ignores_symlinks_that_target_the_binary() {
         let guest_path = "/usr/local/bin/wtg";
         let listing = concat!(
-            "l 0777 18 0 0 /usr/local/bin/git-remote-wt-agent -> /usr/local/bin/wtg\n",
+            "l 0777 18 0 0 /usr/local/bin/other-alias -> /usr/local/bin/wtg\n",
             "- 0755 123 0 0 /usr/local/bin/wtg\n",
         );
         let fields = metadata_fields(listing, guest_path);

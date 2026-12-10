@@ -1,6 +1,0 @@
----
-source: crates/products/agent-tools/gateway/src/gateway/tests.rs
-expression: cli_unavailable()
----
-wtg tools: provider API commands are not available for this project.
-Normal Git fetch, pull, and push are available.

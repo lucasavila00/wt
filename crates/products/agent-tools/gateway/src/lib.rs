@@ -1,35 +1,25 @@
 extern crate self as wt_agent_tool_gateway;
 
 mod gateway;
-#[path = "bin/git-remote-wt-agent.rs"]
-pub mod git_remote_command;
 mod protocol;
 #[path = "bin/relay.rs"]
 pub mod relay_command;
 mod stream;
-#[path = "bin/wt-tools.rs"]
-pub mod tools_command;
 mod vsock;
 
-pub use gateway::{
-    wt_tools_help, ActivityRecorder, FixtureApi, Gateway, GatewayConfig, PaneObservationSnapshot,
-    Provider,
-};
+pub use gateway::{Gateway, PaneObservationSnapshot};
 pub use protocol::{
     valid_byobu_pane_id, valid_byobu_tmux_session, validate_pane_observations, ClientOperation,
     ClientRequest, ControlRequest, ControlResponse, PaneObservation, TransportRequest,
     TransportResponse, PROTOCOL_VERSION,
 };
-pub use stream::{copy_bidirectional, read_json_line, write_json_line};
+pub use stream::{read_json_line, write_json_line, DuplexStream};
 pub use vsock::{VsockListener, VsockStream};
-pub use wt_git_smart_protocol::{DuplexStream, GitService, WritePolicy};
-pub use wt_tools::ProviderKind;
 
 pub const VSOCK_PORT: u32 = 18017;
 pub const VSOCK_PORT_ENV: &str = "WT_AGENT_TOOL_VSOCK_PORT";
 pub const CONTROL_SOCKET: &str = "/run/wt-agent-tool-gateway/control.sock";
 pub const RELAY_SOCKET: &str = "/run/wt-agent-tool-gateway/gateway.sock";
-pub const BRANCH_PREFIX: &str = "wt/";
 
 pub fn resolve_vsock_port(explicit: Option<u32>) -> anyhow::Result<u32> {
     match explicit {

@@ -1,12 +1,7 @@
-mod activity;
 mod capacity;
 pub mod schema;
 mod store;
 
-pub use activity::{
-    GitActivity, GitActivityInput, GitActivityKind, GitActivityQuery, RepositoryTargetInput,
-    WtToolsActivity, WtToolsActivityInput, WtToolsActivityQuery, ACTIVITY_PAGE_SIZE,
-};
 pub use capacity::{
     ensure_resources_reserved, release_resources, reserve_resources, reserved_resources,
 };

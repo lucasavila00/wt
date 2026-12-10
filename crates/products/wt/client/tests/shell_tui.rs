@@ -340,9 +340,7 @@ fn world_cards_correlate_observed_byobu_panes_and_show_idle_worlds() -> Result<(
         .press(Key::Tab)?
         .wait_for_text("IDLE · NO RECENT PANE CHANGE")?
         .wait_for_text("Pane · window “codex” · STATIC")?
-        .wait_for_text("wtg: opened PR #42 for wt/topic")?
-        .wait_for_text("Git: pushed wt/topic")?
-        .wait_for_text("Git: fetched from github.com/owner/read")?;
+        .wait_for_text("No recorded actions")?;
     Ok(())
 }
 

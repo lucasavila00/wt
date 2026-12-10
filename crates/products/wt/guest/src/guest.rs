@@ -123,7 +123,6 @@ impl GuestAccess {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AgentToolsConfig {
-    pub provider_hosts: Vec<String>,
     pub vsock_port: u32,
 }
 
@@ -134,37 +133,7 @@ impl AgentToolsConfig {
                 "agent tool vsock port must be concrete and nonzero",
             ));
         }
-        if self.provider_hosts.is_empty()
-            || self.provider_hosts.iter().any(|host| {
-                host.is_empty()
-                    || host != &host.to_ascii_lowercase()
-                    || host.starts_with('.')
-                    || host.ends_with('.')
-                    || !host.bytes().all(|byte| {
-                        byte.is_ascii_lowercase()
-                            || byte.is_ascii_digit()
-                            || matches!(byte, b'.' | b'-')
-                    })
-            })
-        {
-            return Err(WorkerError::new(
-                "agent tool provider hosts must be nonempty lowercase DNS names",
-            ));
-        }
-        let hosts = self
-            .provider_hosts
-            .iter()
-            .collect::<std::collections::BTreeSet<_>>();
-        if hosts.len() != self.provider_hosts.len() {
-            return Err(WorkerError::new(
-                "agent tool provider hosts must not contain duplicates",
-            ));
-        }
         Ok(())
-    }
-
-    pub fn provider_hosts_file(&self) -> String {
-        format!("{}\n", self.provider_hosts.join("\n"))
     }
 
     pub fn vsock_port_file(&self) -> String {
@@ -241,28 +210,17 @@ impl HostConfig {
         log: &mut dyn Write,
     ) -> Result<(), WorkerError> {
         self.agent_tools.validate()?;
-        for (suffix, contents) in [
-            (
-                "providers",
-                self.agent_tools.provider_hosts_file().into_bytes(),
-            ),
-            (
-                "vsock-port",
-                self.agent_tools.vsock_port_file().into_bytes(),
-            ),
-        ] {
-            let path = format!("{AGENT_TOOLS_STAGE}{suffix}");
-            transport
-                .write_file(&wt_libvirt_kvm::WriteFileRequest {
-                    path: &path,
-                    contents: &contents,
-                    owner: "root",
-                    group: "root",
-                    mode: 0o600,
-                    deadline,
-                })
-                .map_err(WorkerError::from)?;
-        }
+        let path = format!("{AGENT_TOOLS_STAGE}vsock-port");
+        transport
+            .write_file(&wt_libvirt_kvm::WriteFileRequest {
+                path: &path,
+                contents: self.agent_tools.vsock_port_file().as_bytes(),
+                owner: "root",
+                group: "root",
+                mode: 0o600,
+                deadline,
+            })
+            .map_err(WorkerError::from)?;
         run_helper(transport, AGENT_TOOLS_HELPER, &[], None, deadline, log)
     }
 
@@ -523,15 +481,12 @@ mod tests {
     }
 
     #[test]
-    fn rejects_duplicate_agent_tools_hosts() {
-        let config = AgentToolsConfig {
-            provider_hosts: vec!["github.com".to_owned(), "github.com".to_owned()],
-            vsock_port: 18017,
-        };
+    fn rejects_invalid_agent_tools_vsock_port() {
+        let config = AgentToolsConfig { vsock_port: 0 };
         let error = config.validate().unwrap_err();
         assert_eq!(
             error.to_string(),
-            "agent tool provider hosts must not contain duplicates"
+            "agent tool vsock port must be concrete and nonzero"
         );
     }
 }

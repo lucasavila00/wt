@@ -1,6 +1,4 @@
 # Test-only install input for make e2e-tests on a disposable Ubuntu/KVM host.
-# The provider paths below must contain disposable fixtures, never real
-# credentials.
 version = 1
 test_server = true
 
@@ -22,12 +20,6 @@ worlds_dir = "/var/lib/libvirt/images/wt"
 
 [agent_tools]
 vsock_port = 18017
-
-[agent_tools.github]
-host = "github.com"
-api_token_file = "~/.config/wt/kvm-test/github.token"
-ssh_private_key_file = "~/.config/wt/kvm-test/id_ed25519"
-ssh_public_key_file = "~/.config/wt/kvm-test/id_ed25519.pub"
 
 [guest]
 boot_timeout_seconds = 300

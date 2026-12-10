@@ -38,10 +38,8 @@ recreating them. Other files under `/home/wt/.ssh` are never exposed.
 Provisioning is not resumable. Remove a failed world and recreate it from the
 golden image. A world disk cannot be smaller than the image build disk.
 
-Provider tokens and SSH private keys remain in encrypted systemd credentials.
-The gateway identifies each guest from its vsock peer CID and active libvirt
-domain; worlds receive no gateway or provider credentials. Gateway Git does
-not pin provider SSH host keys, so provider key rotation cannot block worlds.
+The pane-observation gateway identifies each guest from its vsock peer CID and
+active libvirt domain. Worlds receive no host credentials through that path.
 
 ## Reset
 

@@ -124,8 +124,6 @@ mod tests {
             },
             agent_tools: wt_server::AgentToolsConfig {
                 vsock_port: wt_server::DEFAULT_AGENT_TOOL_VSOCK_PORT,
-                github: None,
-                gitlab: None,
             },
             guest: wt_server::GuestConfig {
                 boot_timeout_seconds: 300,

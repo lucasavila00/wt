@@ -10,19 +10,6 @@ case "$vsock_port" in
 esac
 
 test -x /usr/local/bin/wtg
-test -x /usr/local/bin/git-remote-wt-agent
-install -d -m 0700 -o "$WT_USER" -g "$WT_GROUP" /var/lib/wt-agent-tool-gateway
-install -m 0600 -o "$WT_USER" -g "$WT_GROUP" \
-    "$stage-providers" /var/lib/wt-agent-tool-gateway/providers
-while IFS= read -r host; do
-    test -n "$host" || continue
-    runuser --user "$WT_USER" -- git config --global --replace-all \
-        "url.wt-agent::git@$host:.insteadOf" "git@$host:"
-    runuser --user "$WT_USER" -- git config --global --add \
-        "url.wt-agent::git@$host:.insteadOf" "ssh://git@$host/"
-    runuser --user "$WT_USER" -- git config --global --add \
-        "url.wt-agent::git@$host:.insteadOf" "https://$host/"
-done < /var/lib/wt-agent-tool-gateway/providers
 cat > /etc/systemd/system/wt-agent-tool-gateway-relay.service <<EOF
 [Unit]
 Description=WT agent tool relay
@@ -40,7 +27,7 @@ UMask=0077
 [Install]
 WantedBy=multi-user.target
 EOF
-rm -f "$stage-providers" "$stage-vsock-port"
+rm -f "$stage-vsock-port"
 systemctl daemon-reload
 if ! systemctl enable --now wt-agent-tool-gateway-relay.service; then
     systemctl status --no-pager --full wt-agent-tool-gateway-relay.service >&2 || true

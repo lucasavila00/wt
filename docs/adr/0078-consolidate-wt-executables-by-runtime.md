@@ -5,18 +5,14 @@
 
 ## Context
 
-The WT installer published seven executable files:
-`wt-agent-tool-gateway`, `wt-agent-tool-gateway-relay`,
-`git-remote-wt-agent`, `wt-tools`, `wt`, `wt-codex-integration`, and
-`wt-server`. Most selected a mode of the same installed WT release. Separate
-files multiplied build, validation, image-contract, installation, and upgrade
-bookkeeping without isolating those modes at runtime.
+The WT installer previously published several executable files for modes of the
+same installed WT release. Separate files multiplied build, validation,
+image-contract, installation, and upgrade bookkeeping without isolating those
+modes at runtime.
 
 Three compatibility and audience boundaries are real. The user-facing client
 must run without server or guest dependencies. The server links the supported
 libvirt ABI. Guest tools must be static executables that work in golden images.
-External programs also require particular command names: Git discovers a
-remote helper by name.
 
 ## Decision
 
@@ -26,34 +22,26 @@ Install three WT executables with distinct names:
 |------------|---------|----------|
 | `wt` | user workstation | client and terminal workspace |
 | `wts` | WT server | control daemon, API bridge, setup, and image management |
-| `wtg` | WT guest | relay and agent tools |
+| `wtg` | WT guest | relay and guest helpers |
 
 `wts` is a GNU executable linked to the server's libvirt ABI. `wtg` is a
 static musl executable baked into each guest image. `wt` remains the
 user-facing client and does not acquire server or guest commands.
 
-Long-running and internal entrypoints are explicit subcommands: `wts serve`,
-`wtg relay` and `wtg tools`. Command parsing dispatches
-into typed Rust library code instead of spawning another WT executable.
+Long-running and internal entrypoints are explicit subcommands: `wts serve` and
+`wtg relay`. Command parsing dispatches into typed Rust library code instead of
+spawning another WT executable.
 
-Install `git-remote-wt-agent` as a symlink to `wtg` for Git's remote-helper
-discovery. `wtg` dispatches by its invoked name.
-
-Do not retain the former executable names as general compatibility shims. This
-is an installation contract change deployed as one coherent server and guest
-image generation.
-
-The standalone Git proxy and its installer remain separate release
-executables. They form an independently installable product with different
-configuration and credentials, as established by ADR 0016. Development-only
-test executables are outside this decision.
+Do not retain former executable names as general compatibility shims. This is
+an installation contract change deployed as one coherent server and guest image
+generation. Development-only test executables are outside this decision.
 
 ## Consequences
 
 - The executable name states where it runs: client `wt`, server `wts`, or
   guest `wtg`.
 - A normal server installation publishes `wts`; a guest image contains one
-  `wtg` file plus the Git remote-helper symlink.
+  `wtg` file.
 - Updating `wts` or `wtg` requires validating all of its command modes.
   Internal module boundaries and targeted tests remain.
 - Scripts, service units, image contracts, and documentation migrate
