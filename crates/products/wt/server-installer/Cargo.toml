@@ -15,7 +15,6 @@ wt-guest = { workspace = true }
 wt-libvirt-kvm = { workspace = true }
 wt-workload-registry = { workspace = true }
 wt-server = { workspace = true }
-wt-installer-support = { workspace = true }
 wt-control-protocol = { workspace = true }
 wt-world = { workspace = true }
 anyhow = { workspace = true }
@@ -24,10 +23,8 @@ nix = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
-ssh-key = { workspace = true }
 toml = { workspace = true }
 uuid = { workspace = true }
 tempfile = { workspace = true }
-zeroize = { workspace = true }
 [dev-dependencies]
 insta = { workspace = true }

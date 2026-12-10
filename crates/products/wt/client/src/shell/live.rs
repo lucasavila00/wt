@@ -134,7 +134,7 @@ mod tests {
                 git_branch: Some("wt/live-pane-cwd".into()),
                 render: wt_control_protocol::PaneRender {
                     window_index: 0,
-                    window_name: "codex".into(),
+                    window_name: "shell".into(),
                     frame: wt_control_protocol::PaneFrame {
                         rows: 1,
                         columns: 1,
@@ -173,7 +173,7 @@ mod tests {
             .collect::<Vec<_>>()
             .join("");
 
-        insta::assert_snapshot!(title, @"┌ 󰔟 CHANGING · ars.dev · window “codex” ───────────┐");
+        insta::assert_snapshot!(title, @"┌ 󰔟 CHANGING · ars.dev · window “shell” ───────────┐");
         insta::assert_snapshot!(footer, @"└────────────────── /home/wt/wt · wt/live-pane-cwd ┘");
     }
 }

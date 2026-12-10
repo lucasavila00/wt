@@ -6,12 +6,11 @@ pub(crate) use validation::{prepare_e2e, validate, validate_e2e};
 use crate::host;
 use crate::image;
 use crate::install_input::{serialize_capacity_config, serialize_server_config, InstallInput};
+use crate::support::{cmd, require_root_file, sudo_install, sudo_move, Runner};
 use anyhow::{bail, Context, Result};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
-use wt_installer_support::cmd;
-use wt_installer_support::{require_root_file, sudo_install, sudo_move, Runner};
 use wt_server::{ServerConfig, SERVER_CONFIG_PATH, SERVER_GROUP, SERVER_HOME, SERVER_USER};
 use wt_workload_registry::{CapacityConfig, CAPACITY_CONFIG_PATH};
 
@@ -232,7 +231,6 @@ fn install_services(
     server: &ServerConfig,
     replace_runtime: bool,
 ) -> Result<()> {
-    remove_obsolete_services(runner)?;
     install_service_unit(
         runner,
         "wts",
@@ -253,54 +251,6 @@ fn install_services(
         "restart wts.service",
     )?;
     Ok(())
-}
-
-fn remove_obsolete_services(runner: &impl Runner) -> Result<()> {
-    for (name, path) in [
-        (
-            "wt-agent-tool-gateway.service",
-            "/etc/systemd/system/wt-agent-tool-gateway.service",
-        ),
-        (
-            "wt-codex-integration-auth.path",
-            "/etc/systemd/system/wt-codex-integration-auth.path",
-        ),
-        (
-            "wt-ssh-authorized-keys.path",
-            "/etc/systemd/system/wt-ssh-authorized-keys.path",
-        ),
-    ] {
-        disable_obsolete_unit(runner, name, Path::new(path))?;
-    }
-    runner.run(
-        cmd!(
-            "sudo",
-            "rm",
-            "-f",
-            "/etc/systemd/system/wt-agent-tool-gateway.service",
-            "/etc/systemd/system/wt-codex-integration-auth.service",
-            "/etc/systemd/system/wt-codex-integration-auth.path",
-            "/etc/systemd/system/wt-ssh-authorized-keys.service",
-            "/etc/systemd/system/wt-ssh-authorized-keys.path",
-            "/usr/local/libexec/wt-codex-integration-auth-share",
-            "/usr/local/libexec/wt-ssh-authorized-keys-share",
-            "/etc/systemd/system/multi-user.target.wants/wt-agent-tool-gateway.service",
-            "/etc/systemd/system/multi-user.target.wants/wt-codex-integration-auth.path",
-            "/etc/systemd/system/multi-user.target.wants/wt-ssh-authorized-keys.path",
-        ),
-        "remove superseded WT services",
-    )
-}
-
-fn disable_obsolete_unit(runner: &impl Runner, name: &str, path: &Path) -> Result<()> {
-    let output = runner.output(cmd!("sudo", "systemctl", "disable", "--now", name))?;
-    if output.status.success() || !path.exists() {
-        return Ok(());
-    }
-    bail!(
-        "disable superseded WT service {name}: {}",
-        String::from_utf8_lossy(&output.stderr).trim()
-    )
 }
 
 fn install_service_unit(

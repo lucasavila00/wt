@@ -9,7 +9,6 @@ members = [
     "crates/products/wt/observation",
     "crates/shared/libvirt-kvm",
     "crates/shared/workload-registry",
-    "crates/shared/installer-support",
     "crates/shared/world",
     "crates/tests/end-to-end",
     "crates/tests/repository-checks",
@@ -28,7 +27,6 @@ debug = 0
 wt-observation = { path = "crates/products/wt/observation" }
 wt-client = { path = "crates/products/wt/client" }
 wt-control-protocol = { path = "crates/products/wt/control-protocol" }
-wt-installer-support = { path = "crates/shared/installer-support" }
 wt-libvirt-kvm = { path = "crates/shared/libvirt-kvm" }
 wt-guest = { path = "crates/products/wt/guest" }
 wt-server = { path = "crates/products/wt/server" }
@@ -36,7 +34,6 @@ wt-workload-registry = { path = "crates/shared/workload-registry" }
 wt-world = { path = "crates/shared/world" }
 anyhow = "1.0.102"
 clap = { version = "4.5.60", features = ["derive"] }
-cliclack = "0.5.4"
 crossterm = "0.29.0"
 nix = { version = "0.31.2", features = ["fs", "signal", "user"] }
 nucleo-matcher = "0.3"
@@ -63,4 +60,3 @@ termwiz = "0.23.3"
 uuid = { version = "1.21.0", features = ["serde", "v4"] }
 vt100 = "0.15.2"
 virt = { version = "0.4.3", features = ["qemu"] }
-zeroize = { version = "1.9.0", features = ["derive"] }
