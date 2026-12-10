@@ -101,8 +101,8 @@ fn focus(
             "--",
             alias,
             "/usr/local/bin/wtg",
-            "codex",
-            "focus-pane",
+            "pane",
+            "focus",
             tmux_session,
             pane_id,
         ])
@@ -112,10 +112,10 @@ fn focus(
         .process_group(0);
     let child = command
         .spawn()
-        .map_err(|error| anyhow::anyhow!("start Codex pane focus helper: {error}"))?;
+        .map_err(|error| anyhow::anyhow!("start pane focus helper: {error}"))?;
     let remaining = deadline.saturating_duration_since(Instant::now());
     let output = wt_client::transport::wait_with_output_timeout(child, remaining)
-        .map_err(|error| anyhow::anyhow!("wait for Codex pane focus helper: {error}"))?;
+        .map_err(|error| anyhow::anyhow!("wait for pane focus helper: {error}"))?;
     let expected = format!("{tmux_session}:{pane_id}\n");
     if !output.status.success() || output.stdout != expected.as_bytes() {
         anyhow::bail!(

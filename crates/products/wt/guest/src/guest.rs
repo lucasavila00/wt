@@ -25,7 +25,7 @@ pub const GUEST_SSH_PORT: u16 = 22;
 pub const ACCESS_HELPER: &str = "/usr/local/libexec/wt-guest-access";
 pub const GIT_AUTHOR_HELPER: &str = "/usr/local/libexec/wt-guest-git-author";
 pub const AGENT_TOOLS_HELPER: &str = "/usr/local/libexec/wt-guest-agent-tools";
-pub const MOUNT_CODEX_HELPER: &str = "/usr/local/libexec/wt-guest-mount-codex";
+pub const MOUNT_SHARED_FILES_HELPER: &str = "/usr/local/libexec/wt-guest-mount-shared-files";
 
 const AGENT_TOOLS_STAGE: &str = "/tmp/wt-guest-agent-tools-";
 const GIT_AUTHOR_STAGE: &str = "/tmp/wt-guest-git-author-";
@@ -212,8 +212,8 @@ impl HostConfig {
         self.install_agent_tools(transport, deadline, log)?;
         crate::write_creation_timing(log, "configure agent tools", phase_started.elapsed())?;
         let phase_started = Instant::now();
-        self.mount_codex(transport, deadline, log)?;
-        crate::write_creation_timing(log, "mount Codex shared files", phase_started.elapsed())
+        self.mount_shared_files(transport, deadline, log)?;
+        crate::write_creation_timing(log, "mount shared files", phase_started.elapsed())
     }
 
     fn install_access(
@@ -294,13 +294,20 @@ impl HostConfig {
         run_helper(transport, GIT_AUTHOR_HELPER, &[], None, deadline, log)
     }
 
-    pub fn mount_codex(
+    pub fn mount_shared_files(
         &self,
         transport: &dyn GuestTransport,
         deadline: Instant,
         log: &mut dyn Write,
     ) -> Result<(), WorkerError> {
-        run_helper(transport, MOUNT_CODEX_HELPER, &[], None, deadline, log)
+        run_helper(
+            transport,
+            MOUNT_SHARED_FILES_HELPER,
+            &[],
+            None,
+            deadline,
+            log,
+        )
     }
 }
 

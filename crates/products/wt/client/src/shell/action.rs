@@ -93,10 +93,10 @@ pub(super) fn start_next(
         }),
         Intent::OpenPane(target) => {
             if runtime.focus.start(id, sessions, model, target) {
-                flows.actions.update_phase(id, "Focusing Codex pane");
+                flows.actions.update_phase(id, "Focusing pane");
                 Ok(Task::Focus { id })
             } else {
-                Err(anyhow::anyhow!("Codex pane is no longer openable"))
+                Err(anyhow::anyhow!("Pane is no longer openable"))
             }
         }
         Intent::Reconnect(identity) => {

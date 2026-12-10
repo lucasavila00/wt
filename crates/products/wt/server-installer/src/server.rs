@@ -91,13 +91,12 @@ pub(crate) fn verify_images(runner: &impl Runner, input_path: &Path) -> Result<(
 
 fn prepare_host(runner: &impl Runner, config: &ServerConfig) -> Result<()> {
     host::prepare_state(runner, config)?;
-    wt_server::validate_shared_roots(config.codex_paths()).map_err(anyhow::Error::msg)
+    wt_server::validate_shared_roots().map_err(anyhow::Error::msg)
 }
 
 fn load_install_input(path: &Path) -> Result<(InstallInput, ServerConfig, Vec<u8>)> {
     let input = InstallInput::load_from(path).map_err(anyhow::Error::msg)?;
     let server = input.materialize();
-    server.validate_codex_login().map_err(anyhow::Error::msg)?;
     let server_bytes = serialize_server_config(&server).map_err(anyhow::Error::msg)?;
     Ok((input, server, server_bytes))
 }

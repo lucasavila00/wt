@@ -113,7 +113,7 @@ esac
         write_executable(&bin.join("wts"), &server);
         write_executable(
             &bin.join("ssh"),
-            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/ssh-args\"\ncontrol=\nprevious=\nfor argument do\n  if test \"$previous\" = -S; then control=$argument; fi\n  previous=$argument\n  target=$argument\ndone\ncase \"$*\" in\n  *'-O check'*) test -e \"$control\" ;;\n  *'/usr/local/bin/wtg codex focus-pane wt-host %1'*) printf 'wt-host:%%1\\n' ;;\n  *'-M -S'*)\n    if test \"$target\" = local.first && test -f \"$HOME/success-creates\"; then\n      while ! test -f \"$HOME/release-first-ssh\"; do sleep 0.05; done\n    fi\n    touch \"$control\"; stty -echo; printf 'session: %s\\n' \"$target\"; exec cat\n    ;;\n  *) exit 2 ;;\nesac\n",
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/ssh-args\"\ncontrol=\nprevious=\nfor argument do\n  if test \"$previous\" = -S; then control=$argument; fi\n  previous=$argument\n  target=$argument\ndone\ncase \"$*\" in\n  *'-O check'*) test -e \"$control\" ;;\n  *'/usr/local/bin/wtg pane focus wt-host %1'*) printf 'wt-host:%%1\\n' ;;\n  *'-M -S'*)\n    if test \"$target\" = local.first && test -f \"$HOME/success-creates\"; then\n      while ! test -f \"$HOME/release-first-ssh\"; do sleep 0.05; done\n    fi\n    touch \"$control\"; stty -echo; printf 'session: %s\\n' \"$target\"; exec cat\n    ;;\n  *) exit 2 ;;\nesac\n",
         );
         let path = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(
             &std::env::var_os("PATH").unwrap_or_default(),
@@ -367,7 +367,7 @@ fn live_preview_focuses_the_matching_byobu_pane_and_opens_its_world() -> Result<
     assert!(calls.starts_with("-M -S "));
     assert!(calls.contains("-O check -- local.existing-direct"));
     assert!(
-        calls.contains("-- local.existing-direct /usr/local/bin/wtg codex focus-pane wt-host %1")
+        calls.contains("-- local.existing-direct /usr/local/bin/wtg pane focus wt-host %1")
     );
     Ok(())
 }

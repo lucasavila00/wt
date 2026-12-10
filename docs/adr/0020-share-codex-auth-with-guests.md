@@ -1,6 +1,6 @@
 # ADR 0020: Share scoped agent credentials and history
 
-- Status: Accepted
+- Status: Superseded; Codex auth and session mounts were removed. SSH authorized-keys sharing remains (ADR 0044).
 - Date: 2026-08-21
 
 Controllers install and update their agent binaries independently. The server user

@@ -54,24 +54,24 @@ fn run(mut args: Vec<OsString>) -> Result<()> {
             args[0] = "wtg relay".into();
             wt_agent_tool_gateway::relay_command::run_from(args)
         }
-        Some("codex") => run_codex(&args[2..]),
+        Some("pane") => run_pane(&args[2..]),
         Some("tools") => wt_agent_tool_gateway::tools_command::run(utf8_args(args.drain(2..))?),
         Some(other) => bail!("unknown guest command {other:?}; run `wtg help` for usage"),
         None => bail!("missing guest command; run `wtg help` for usage"),
     }
 }
 
-fn run_codex(args: &[OsString]) -> Result<()> {
+fn run_pane(args: &[OsString]) -> Result<()> {
     match args {
-        [command, tmux_session, pane_id] if command == "focus-pane" => {
+        [command, tmux_session, pane_id] if command == "focus" => {
             println!("{}", focus_pane(os_str(tmux_session)?, os_str(pane_id)?)?);
             Ok(())
         }
-        [command, ..] if command == "focus-pane" => {
-            bail!("usage: wtg codex focus-pane <TMUX_SESSION> <PANE_ID>")
+        [command, ..] if command == "focus" => {
+            bail!("usage: wtg pane focus <TMUX_SESSION> <PANE_ID>")
         }
-        [command, ..] => bail!("unknown Codex command {command:?}"),
-        [] => bail!("missing Codex command; expected focus-pane"),
+        [command, ..] => bail!("unknown pane command {command:?}"),
+        [] => bail!("missing pane command; expected focus"),
     }
 }
 
@@ -83,7 +83,7 @@ fn focus_pane(tmux_session: &str, pane_id: &str) -> Result<String> {
         bail!("invalid Byobu pane ID: {pane_id}");
     }
 
-    let expected = format!("{tmux_session}:{pane_id}:codex:0");
+    let expected_prefix = format!("{tmux_session}:{pane_id}:");
     let output = Command::new("/usr/bin/tmux")
         .args([
             "display-message",
@@ -93,13 +93,18 @@ fn focus_pane(tmux_session: &str, pane_id: &str) -> Result<String> {
             "#{session_name}:#{pane_id}:#{pane_current_command}:#{pane_dead}",
         ])
         .output()
-        .context("inspect Codex Byobu pane")?;
-    let actual = format!("{expected}\n");
-    if !output.status.success() || output.stdout != actual.as_bytes() {
+        .context("inspect Byobu pane")?;
+    let actual = String::from_utf8_lossy(&output.stdout);
+    let actual = actual.strip_suffix('\n').unwrap_or(&actual);
+    let parts = actual.splitn(4, ':').collect::<Vec<_>>();
+    if !output.status.success()
+        || parts.len() != 4
+        || format!("{}:{}:", parts[0], parts[1]) != expected_prefix
+        || parts[3] != "0"
+    {
         bail!(
-            "Codex Byobu pane mismatch: status {}; expected stdout {}; actual stdout {}; stderr {}",
+            "Byobu pane mismatch: status {}; expected live pane {expected_prefix}*; actual stdout {}; stderr {}",
             output.status,
-            escaped(actual.as_bytes()),
             escaped(&output.stdout),
             escaped(&output.stderr)
         );
@@ -116,10 +121,10 @@ fn focus_pane(tmux_session: &str, pane_id: &str) -> Result<String> {
             pane_id,
         ])
         .output()
-        .context("focus Codex Byobu pane")?;
+        .context("focus Byobu pane")?;
     if !output.status.success() || !output.stdout.is_empty() {
         bail!(
-            "could not focus Codex Byobu pane: status {}; stdout {}; stderr {}",
+            "could not focus Byobu pane: status {}; stdout {}; stderr {}",
             output.status,
             escaped(&output.stdout),
             escaped(&output.stderr)
@@ -132,7 +137,7 @@ fn focus_pane(tmux_session: &str, pane_id: &str) -> Result<String> {
 fn os_str(value: &OsString) -> Result<&str> {
     value
         .to_str()
-        .context("Codex focus-pane arguments must be UTF-8")
+        .context("pane focus arguments must be UTF-8")
 }
 
 fn escaped(bytes: &[u8]) -> String {
@@ -168,11 +173,11 @@ mod tests {
     }
 
     #[test]
-    fn codex_focus_pane_reaches_the_guest_focus_command() {
+    fn pane_focus_reaches_the_guest_focus_command() {
         let error = run(vec![
             "wtg".into(),
-            "codex".into(),
-            "focus-pane".into(),
+            "pane".into(),
+            "focus".into(),
             "other".into(),
             "%1".into(),
         ])

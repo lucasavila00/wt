@@ -14,7 +14,7 @@ does not cancel world provisioning.
 - Create, list, get, start, stop, and delete operations for guests.
 - Guest lifecycle dispatch.
 - In-process Git and provider gateway service.
-- Codex-auth and SSH-key publication.
+- SSH authorized-key publication.
 - SQLite world, capacity, and disk registry.
 - In-memory coordination of concurrent world operations.
 - Reconciliation after worker failure.

@@ -45,15 +45,14 @@ handling shared by the regular WT and standalone Git proxy installers.
 
 `wt-guest` owns guest lifecycle and the fixed guest identity. Its server-side
 runtime calls image-installed helpers for SSH access, Git author transfer,
-agent tooling, and virtiofs Codex session and authentication mounts.
+agent tooling, and virtiofs SSH authorized-keys mounts.
 
-The guest relay polls each Byobu pane whose foreground process is `codex`, then
-sends its bounded rendered terminal frame, screen fingerprint, freshness,
+The guest relay polls Byobu panes in the guest `wt-host` session, then
+sends each pane's bounded rendered terminal frame, screen fingerprint, freshness,
 current working directory, checked-out Git branch when available, and Byobu
 window index and name through its authenticated server connection. `wts` owns
 those observations and keeps each world's complete latest snapshot only in
-memory. No live pane observation is registry state. No Codex hook or lifecycle
-tracker participates in live state.
+memory. No live pane observation is registry state.
 
 WT transports bounded command requests to a running guest without interpreting them.
 Controllers own agent runtime installation, supervision, provider adaptation, and
@@ -77,20 +76,19 @@ connection renders the pane currently active in the shared tmux window; it
 does not expose every pane in the world. The observation is server-owned and
 does not change that shared selection.
 
-The Live control activity renders each preview from the exact observed Codex
-pane frame. It does not use a world playback parser, so a non-Codex tab or a
-second Codex pane cannot appear in the wrong card. While the Control UI is
+The Live control activity renders each preview from the exact observed
+pane frame. It does not use a world playback parser, so a different tab or a
+second pane cannot appear in the wrong card. While the Control UI is
 open, playback PTYs use the Live preview dimensions; opening a World view
 resizes only that world's existing connection to the full viewport. Opening a
-preview verifies and selects the observed Codex pane through the existing SSH
+preview verifies and selects the observed pane through the existing SSH
 control master, then shows that world's shared Byobu session.
 
 The installer builds one development-tools image. It owns current language
 toolchains, build and CLI tools, and Docker/Compose with recorded resolved
 versions. This is not a runtime world setting.
-It also installs the interactive Codex CLI and initial user configuration,
-and the guest's auth and session mounts. Agent runtimes are installed and
-supervised by their controllers through the generic execution API.
+Agent runtimes are installed and supervised by their controllers through the
+generic execution API.
 
 Provisioning is intentionally restart-only. WT does not resume an interrupted
 sequence or repair partial guest state. Remove a failed world and create it

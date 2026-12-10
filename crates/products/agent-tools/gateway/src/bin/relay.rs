@@ -201,7 +201,7 @@ fn read_panes() -> Result<Vec<PaneObservation>> {
         .stdout
         .split(|byte| *byte == b'\n')
         .filter(|line| !line.is_empty())
-        .filter_map(parse_codex_target)
+        .filter_map(parse_pane_target)
         .map(|target| capture_pane(&target))
         .collect::<Result<Vec<_>>>()
         .and_then(|panes| {
@@ -210,7 +210,7 @@ fn read_panes() -> Result<Vec<PaneObservation>> {
         })
 }
 
-fn parse_codex_target(line: &[u8]) -> Option<PaneTarget> {
+fn parse_pane_target(line: &[u8]) -> Option<PaneTarget> {
     let (tmux_session, rest) = std::str::from_utf8(line).ok()?.split_once('\t')?;
     let (pane_id, rest) = rest.split_once('\t')?;
     let (window_index, rest) = rest.split_once('\t')?;
@@ -225,7 +225,7 @@ fn parse_codex_target(line: &[u8]) -> Option<PaneTarget> {
         && valid_byobu_pane_id(pane_id)
         && window_index >= 0
         && valid_display_text(window_name, 255)
-        && command == "codex"
+        && valid_display_text(command, 255)
         && (1..=MAX_PANE_FRAME_ROWS).contains(&rows)
         && (1..=MAX_PANE_FRAME_COLUMNS).contains(&columns)
         && valid_display_text(cwd, 4096))
@@ -368,41 +368,32 @@ mod tests {
     use super::*;
 
     #[test]
-    fn accepts_only_codex_panes_in_wt_byobu() {
+    fn accepts_live_panes_in_wt_byobu() {
         assert_eq!(
-            parse_codex_target(b"wt-host\t%1\t0\tcodex\tcodex\t24\t80\t/home/wt/wt").map(
-                |target| (
-                    target.tmux_session,
-                    target.pane_id,
-                    target.window_index,
-                    target.window_name,
-                    target.rows,
-                    target.columns,
-                    target.cwd,
-                )
-            ),
+            parse_pane_target(b"wt-host\t%1\t0\tshell\tbash\t24\t80\t/home/wt/wt").map(|target| (
+                target.tmux_session,
+                target.pane_id,
+                target.window_index,
+                target.window_name,
+                target.rows,
+                target.columns,
+                target.cwd,
+            )),
             Some((
                 "wt-host".into(),
                 "%1".into(),
                 0,
-                "codex".into(),
+                "shell".into(),
                 24,
                 80,
                 "/home/wt/wt".into()
             ))
         );
-        assert!(parse_codex_target(b"wt-host\t%1\t0\tcodex\tbash\t24\t80\t/home/wt/wt").is_none());
-        assert!(parse_codex_target(b"other\t%1\t0\tcodex\tcodex\t24\t80\t/home/wt/wt").is_none());
-        assert!(
-            parse_codex_target(b"wt-host\t%bad\t0\tcodex\tcodex\t24\t80\t/home/wt/wt").is_none()
-        );
-        assert!(
-            parse_codex_target(b"wt-host\t%1\t-1\tcodex\tcodex\t24\t80\t/home/wt/wt").is_none()
-        );
-        assert!(parse_codex_target(b"wt-host\t%1\t0\t\tcodex\t24\t80\t/home/wt/wt").is_none());
-        assert!(
-            parse_codex_target(b"wt-host\t%1\t0\tcodex\tcodex\t101\t80\t/home/wt/wt").is_none()
-        );
+        assert!(parse_pane_target(b"other\t%1\t0\tshell\tbash\t24\t80\t/home/wt/wt").is_none());
+        assert!(parse_pane_target(b"wt-host\t%bad\t0\tshell\tbash\t24\t80\t/home/wt/wt").is_none());
+        assert!(parse_pane_target(b"wt-host\t%1\t-1\tshell\tbash\t24\t80\t/home/wt/wt").is_none());
+        assert!(parse_pane_target(b"wt-host\t%1\t0\t\tbash\t24\t80\t/home/wt/wt").is_none());
+        assert!(parse_pane_target(b"wt-host\t%1\t0\tshell\tbash\t101\t80\t/home/wt/wt").is_none());
     }
 
     #[test]

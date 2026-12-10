@@ -54,9 +54,8 @@ sudo rm -f \
     /etc/credstore.encrypted/wt-agent-tool-gateway-gitlab-api-token \
     /etc/credstore.encrypted/wt-agent-tool-gateway-gitlab-ssh-private-key \
     /etc/credstore.encrypted/wt-agent-tool-gateway-gitlab-ssh-known-hosts
-rm -rf "$HOME/.codex/sessions"
 rm -rf "$root/imgs" "$HOME/.local/state/wt" "$HOME/.ssh/wt" "$HOME/.wt"
-rm -rf "$HOME/.codex/.wt-auth"
+rm -rf "$HOME/.codex/sessions" "$HOME/.codex/.wt-auth"
 rm -rf "$HOME/.ssh/.wt-authorized-keys"
 sudo systemctl daemon-reload
 sudo rm -rf /etc/wt /var/lib/wt/images /var/lib/wt/agent-tools \

@@ -137,14 +137,13 @@ Choose the `local` context when prompted:
 ```bash
 wt new
 wt ls
-ssh WORLD-direct 'codex --version && wt-tools --help'
+ssh WORLD-direct 'wtg help'
 ssh WORLD
 wt rm WORLD
 ```
 
 `wt new` opens the world Byobu workspace. The `-direct` alias bypasses the
-workspace shell. The golden image supplies Codex and WT uses the server's
-login.
+workspace shell.
 
 ## Reset
 

@@ -250,7 +250,7 @@ fn run_loop(
                     result
                         .result
                         .err()
-                        .unwrap_or_else(|| "Codex pane is no longer openable".into()),
+                        .unwrap_or_else(|| "Pane is no longer openable".into()),
                 );
             }
             flows.actions.acknowledge(result.action_id, succeeded);

@@ -58,10 +58,7 @@ pub(in crate::image) fn verify_guest_contract(runner: &impl Runner, disk: &Path)
             bail!("finalized image guest binary differs: {guest_path}");
         }
     }
-    for (path, target) in [
-        ("/usr/local/bin/git-remote-wt-agent", "/usr/local/bin/wtg"),
-        ("/usr/local/bin/codex", "/home/wt/.local/bin/codex"),
-    ] {
+    for (path, target) in [("/usr/local/bin/git-remote-wt-agent", "/usr/local/bin/wtg")] {
         let expected = format!(" {path} -> {target}");
         if !binary_listing
             .lines()

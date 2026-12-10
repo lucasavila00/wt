@@ -1,41 +1,19 @@
 use super::*;
-use std::os::unix::fs::MetadataExt;
 use std::time::{Duration, Instant};
 use wt_libvirt_kvm::{
     GuestTransport, LibvirtProvider, MachineInspection, MachineProvider, MachineSpec, RunRequest,
 };
 use wt_world::WorldId;
 
-const MARKER_NAME: &str = ".wt-image-publication-probe";
-
 pub(super) fn verify_publication(
     input: &InstallInput,
     server: &ServerConfig,
     image: &Path,
 ) -> Result<()> {
-    println!("Probing guest identity through virtiofs...");
+    println!("Probing guest SSH authorized-keys share through virtiofs...");
     wt_server::validate_process_identity().map_err(anyhow::Error::msg)?;
-    wt_server::validate_shared_roots(server.codex_paths()).map_err(anyhow::Error::msg)?;
+    wt_server::validate_shared_roots().map_err(anyhow::Error::msg)?;
     let world_id = WorldId::from(uuid::Uuid::nil());
-    let marker = Path::new(server.codex_paths().sessions)
-        .join(world_id.to_string())
-        .join(MARKER_NAME);
-    for (label, path) in [("marker", marker.as_path())] {
-        match fs::symlink_metadata(path) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Ok(_) => bail!(
-                "stale shared identity probe {label} exists: {}",
-                path.display()
-            ),
-            Err(error) => {
-                return Err(error).with_context(|| format!("inspect shared identity probe {label}"))
-            }
-        }
-    }
-    let nonce = uuid::Uuid::new_v4().to_string();
-    let guest_uid = wt_guest::GUEST_UID.to_string();
-    let guest_gid = wt_guest::GUEST_GID.to_string();
-    let expected_contents = format!("{nonce}\n").into_bytes();
     let mut machine_config = server.machine_config();
     machine_config.image = image.to_path_buf();
     let provider = LibvirtProvider::new(machine_config).map_err(anyhow::Error::msg)?;
@@ -57,35 +35,29 @@ pub(super) fn verify_publication(
         let deadline = Instant::now() + Duration::from_secs(server.guest.boot_timeout_seconds);
         run_guest(
             machine.transport.as_ref(),
-            wt_guest::MOUNT_CODEX_HELPER,
+            wt_guest::MOUNT_SHARED_FILES_HELPER,
             &[],
             deadline,
-            "mount Codex shared files for shared identity probe",
+            "mount shared files for SSH authorized-keys probe",
         )?;
         run_guest(
             machine.transport.as_ref(),
-            "/usr/sbin/runuser",
+            "/bin/sh",
             &[
-                "--user",
-                wt_guest::GUEST_USER,
-                "--",
-                "/bin/sh",
                 "-c",
-                "set -euC; test \"$(id -u)\" = \"$2\"; test \"$(id -g)\" = \"$3\"; test \"$(findmnt --noheadings --output SOURCE,FSTYPE --mountpoint /home/wt/.codex/sessions | awk 'NR == 1 { print $1 \" \" $2 }')\" = 'wt-codex-integration-sessions virtiofs'; umask 077; printf '%s\\n' \"$1\" > /home/wt/.codex/sessions/.wt-image-publication-probe; test \"$(stat -c '%u:%g:%a' /home/wt/.codex/sessions/.wt-image-publication-probe)\" = \"$2:$3:600\"",
-                "wt-image-publication-probe",
-                &nonce,
-                &guest_uid,
-                &guest_gid,
+                "set -euC; test \"$(findmnt --noheadings --output SOURCE,FSTYPE --mountpoint /run/wt-ssh-authorized-keys | awk 'NR == 1 { print $1 \" \" $2 }')\" = 'wt-ssh-authorized-keys virtiofs'; test -f /run/wt-ssh-authorized-keys/authorized_keys; test -s /run/wt-ssh-authorized-keys/authorized_keys",
             ],
             deadline,
-            "write private shared identity probe as guest wt",
+            "verify SSH authorized-keys virtiofs share",
         )?;
-        validate_marker(&marker, &expected_contents)
+        Ok(())
     })();
-    let cleanup = cleanup(&provider, world_id, &marker, &expected_contents);
+    let cleanup = provider
+        .delete(world_id)
+        .map_err(|error| anyhow::anyhow!(error.to_string()));
     match (result, cleanup) {
         (Ok(()), Ok(())) => {
-            println!("Validated host/guest virtiofs identity with a private 0600 file.");
+            println!("Validated host/guest SSH authorized-keys virtiofs share.");
             Ok(())
         }
         (Err(error), Ok(())) => Err(error),
@@ -93,43 +65,6 @@ pub(super) fn verify_publication(
         (Err(error), Err(cleanup)) => Err(error.context(format!(
             "shared identity probe cleanup also failed: {cleanup:#}"
         ))),
-    }
-}
-
-fn cleanup(
-    provider: &LibvirtProvider,
-    world_id: WorldId,
-    marker: &Path,
-    expected_contents: &[u8],
-) -> Result<()> {
-    let mut failures = Vec::new();
-    match fs::symlink_metadata(marker) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => {
-            match fs::read(marker) {
-                Ok(contents) if contents == expected_contents => {
-                    if let Err(error) = fs::remove_file(marker) {
-                        failures.push(format!("remove shared identity probe marker: {error}"));
-                    }
-                }
-                Ok(_) => failures.push(
-                    "shared identity probe marker content changed; refusing to remove it"
-                        .to_owned(),
-                ),
-                Err(error) => failures.push(format!("read shared identity probe marker: {error}")),
-            }
-        }
-        Ok(_) => failures
-            .push("shared identity probe marker type changed; refusing to remove it".to_owned()),
-        Err(error) => failures.push(format!("inspect shared identity probe marker: {error}")),
-    }
-    if let Err(error) = provider.delete(world_id) {
-        failures.push(error.to_string());
-    }
-    if failures.is_empty() {
-        Ok(())
-    } else {
-        bail!(failures.join("; "))
     }
 }
 
@@ -159,80 +94,4 @@ fn run_guest(
         );
     }
     Ok(())
-}
-
-fn validate_marker(path: &Path, expected_contents: &[u8]) -> Result<()> {
-    let metadata = fs::symlink_metadata(path)
-        .with_context(|| format!("inspect host-visible identity probe {}", path.display()))?;
-    let kind = if metadata.file_type().is_symlink() {
-        "symlink"
-    } else if metadata.is_file() {
-        "file"
-    } else {
-        "other"
-    };
-    let contents = fs::read(path)
-        .with_context(|| format!("read host-visible identity probe {}", path.display()))?;
-    validate_marker_details(
-        kind,
-        metadata.uid(),
-        metadata.gid(),
-        metadata.mode() & 0o7777,
-        &contents,
-        expected_contents,
-    )
-}
-
-fn validate_marker_details(
-    kind: &str,
-    uid: u32,
-    gid: u32,
-    mode: u32,
-    contents: &[u8],
-    expected_contents: &[u8],
-) -> Result<()> {
-    if kind == "file"
-        && uid == wt_guest::GUEST_UID
-        && gid == wt_guest::GUEST_GID
-        && mode == 0o600
-        && contents == expected_contents
-    {
-        return Ok(());
-    }
-    bail!(
-        "host/guest shared identity probe mismatch: expected file uid/gid={}:{} mode=0600 content={:?}; actual type={kind} uid/gid={uid}:{gid} mode={mode:04o} content={:?}",
-        wt_guest::GUEST_UID,
-        wt_guest::GUEST_GID,
-        String::from_utf8_lossy(expected_contents),
-        String::from_utf8_lossy(contents),
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn private_virtiofs_probe_requires_the_canonical_identity() {
-        validate_marker_details(
-            "file",
-            wt_guest::GUEST_UID,
-            wt_guest::GUEST_GID,
-            0o600,
-            b"wt-identity-probe\n",
-            b"wt-identity-probe\n",
-        )
-        .unwrap();
-
-        let error = validate_marker_details(
-            "file",
-            1001,
-            1000,
-            0o600,
-            b"wt-identity-probe\n",
-            b"wt-identity-probe\n",
-        )
-        .unwrap_err();
-        insta::assert_snapshot!(error.to_string(), @r#"host/guest shared identity probe mismatch: expected file uid/gid=1001:1001 mode=0600 content="wt-identity-probe\n"; actual type=file uid/gid=1001:1000 mode=0600 content="wt-identity-probe\n""#);
-    }
 }

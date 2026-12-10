@@ -1,5 +1,4 @@
 use super::*;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::process::Stdio;
 
 #[test]
@@ -9,8 +8,6 @@ fn guest_lifecycle() {
     let mut timings = Timings::new();
     let name = unique_name("guest");
     let mut harness = KvmHarness::new(&mut timings);
-    let codex_auth_sha256 = assert_server_codex_auth_export(&harness.config);
-    let codex_marker = format!(".wt-kvm-e2e-{name}");
 
     let created = timings.run("create guest", || harness.create(&name));
     assert_eq!(created.status, WorldStatus::Running);
@@ -37,8 +34,8 @@ fn guest_lifecycle() {
             ". /home/wt/.nvm/nvm.sh; ",
             "command -v cargo rustc go python nvm node npm uv docker; ",
             "docker compose version >/dev/null; ",
-            "command -v git codex diffo wtg; ",
-            "codex --version >/dev/null"
+            "command -v git diffo wtg; ",
+            "test -x /usr/local/libexec/wt-guest-mount-shared-files"
         ),
         "verify golden guest image",
     );
@@ -76,17 +73,17 @@ fn guest_lifecycle() {
         &harness,
         &name,
         r#"set -eu
-pane_id=$(tmux new-window -d -P -F '#{pane_id}' -t wt-host -n focus-test 'exec codex')
+pane_id=$(tmux new-window -d -P -F '#{pane_id}' -t wt-host -n focus-test 'exec sleep 30')
 trap 'tmux kill-window -t "$pane_id"' EXIT
 attempts=0
-while test "$(tmux display-message -p -t "$pane_id" '#{pane_current_command}:#{pane_dead}')" != codex:0; do
+while test "$(tmux display-message -p -t "$pane_id" '#{pane_current_command}:#{pane_dead}')" != sleep:0; do
     attempts=$((attempts + 1))
     test "$attempts" -lt 100
     sleep 0.1
 done
-test "$(wtg codex focus-pane wt-host "$pane_id")" = "wt-host:$pane_id"
+test "$(wtg pane focus wt-host "$pane_id")" = "wt-host:$pane_id"
 test "$(tmux display-message -p -t wt-host '#{pane_id}')" = "$pane_id""#,
-        "focus an observed Codex pane",
+        "focus an observed Byobu pane",
     );
     let _ = byobu.kill();
     let _ = byobu.wait();
@@ -112,11 +109,8 @@ test "$(tmux display-message -p -t wt-host '#{pane_id}')" = "$pane_id""#,
     run_guest(
         &harness,
         &name,
-        &format!(
-            "set -eu; test \"$(readlink /home/wt/.codex/auth.json)\" = /run/wt-codex-integration-auth/auth.json; test ! -w /home/wt/.codex/auth.json; umask 077; printf 'from-guest\\n' > /home/wt/.codex/sessions/{}",
-            codex_marker
-        ),
-        "verify Codex integration",
+        "set -eu; test \"$(findmnt --noheadings --output SOURCE,FSTYPE --mountpoint /run/wt-ssh-authorized-keys | awk 'NR == 1 { print $1 \" \" $2 }')\" = 'wt-ssh-authorized-keys virtiofs'; test -s /run/wt-ssh-authorized-keys/authorized_keys",
+        "verify SSH authorized-keys share",
     );
     run_guest(
         &harness,
@@ -124,25 +118,6 @@ test "$(tmux display-message -p -t wt-host '#{pane_id}')" = "$pane_id""#,
         r#"test "$(wtg tools '{"command":{"action":"report_wt_tool_issue","description":"KVM guest fixture"}}')" = '{"type":"confirmation","data":"Recorded wtg tools report for this world."}'"#,
         "use agent tool gateway",
     );
-    assert_eq!(
-        std::fs::read_to_string(
-            std::path::Path::new(harness.config.codex_paths().sessions)
-                .join(created.world_id.to_string())
-                .join(&codex_marker)
-        )
-        .unwrap(),
-        "from-guest\n"
-    );
-    let rollout_metadata = std::fs::metadata(
-        std::path::Path::new(harness.config.codex_paths().sessions)
-            .join(created.world_id.to_string())
-            .join(&codex_marker),
-    )
-    .unwrap();
-    assert_eq!(rollout_metadata.uid(), wt_guest::GUEST_UID);
-    assert_eq!(rollout_metadata.gid(), wt_guest::GUEST_GID);
-    assert_eq!(rollout_metadata.permissions().mode() & 0o777, 0o600);
-    verify_codex_auth_rotation(&harness, &name, &codex_auth_sha256);
 
     let stopped = timings.run("stop guest", || harness.shutdown(created.world_id));
     assert_eq!(stopped.status, WorldStatus::Stopped);

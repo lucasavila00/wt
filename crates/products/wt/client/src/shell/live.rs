@@ -32,7 +32,7 @@ pub(super) fn draw(frame: &mut Frame<'_>, area: Rect, model: &ShellModel) {
     let state = model.control();
     if state.panes().is_empty() {
         frame.render_widget(
-            Paragraph::new("No live Codex panes\nStart Codex in a world to see its screen here")
+            Paragraph::new("No live panes\nStart a process in a world Byobu pane to see its screen here")
                 .alignment(Alignment::Center),
             area,
         );

@@ -22,9 +22,6 @@ phase "installing terminal build dependencies"
 phase "installing terminal tools"
 /bin/sh /var/tmp/wt-install-terminal.sh
 
-phase "installing Codex"
-/bin/sh /var/tmp/wt-install-codex.sh
-
 phase "installing Diffo"
 /bin/sh /var/tmp/wt-install-diffo.sh
 install -d -m 0755 /usr/local/share /usr/local/libexec
@@ -37,8 +34,8 @@ install -m 0755 /var/tmp/wt-guest-access /usr/local/libexec/wt-guest-access
 install -m 0755 /var/tmp/wt-guest-git-author \
     /usr/local/libexec/wt-guest-git-author
 install -m 0755 /var/tmp/wt-guest-agent-tools /usr/local/libexec/wt-guest-agent-tools
-install -m 0755 /var/tmp/wt-guest-mount-codex \
-    /usr/local/libexec/wt-guest-mount-codex
+install -m 0755 /var/tmp/wt-guest-mount-shared-files \
+    /usr/local/libexec/wt-guest-mount-shared-files
 printf '%s  %s\n' "$TMUX_CONFIG_SHA256" \
     /usr/local/share/wt-tmux.conf | sha256sum --check --strict
 printf '%s  %s\n' "$ACCESS_SHA256" \
@@ -47,8 +44,8 @@ printf '%s  %s\n' "$GIT_AUTHOR_SHA256" \
     /usr/local/libexec/wt-guest-git-author | sha256sum --check --strict
 printf '%s  %s\n' "$AGENT_TOOLS_SHA256" \
     /usr/local/libexec/wt-guest-agent-tools | sha256sum --check --strict
-printf '%s  %s\n' "$MOUNT_CODEX_SHA256" \
-    /usr/local/libexec/wt-guest-mount-codex | sha256sum --check --strict
+printf '%s  %s\n' "$MOUNT_SHARED_FILES_SHA256" \
+    /usr/local/libexec/wt-guest-mount-shared-files | sha256sum --check --strict
 
 phase "installing guest tools"
 /bin/sh /var/tmp/wt-guest-image-build.sh

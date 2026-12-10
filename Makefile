@@ -47,7 +47,7 @@ e2e-tests:
 	cargo run --quiet -p wt-server-installer --bin wts -- validate-e2e --config "$(KVM_INSTALL_CONFIG)"
 	cargo test -p wt-end-to-end-tests --test install_server_bootstrap -- --ignored --nocapture
 	cargo run --quiet -p wt-server-installer --bin wts -- validate --config "$(KVM_INSTALL_CONFIG)"
-	scripts/clear --codex-sessions /home/wt/.config/wt/kvm-test/codex/sessions
+	scripts/clear
 	cargo run --release -p wt-server-installer --bin wts -- install --config "$(KVM_INSTALL_CONFIG)"
 	cargo test -p wt-end-to-end-tests --test kvm_e2e -- --ignored --nocapture
 	@printf '\nWT E2E test server remains installed on this host.\n'

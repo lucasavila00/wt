@@ -6,8 +6,6 @@ use wt_server::ServerConfig;
 const WT_IDENTITY_CONTRACT: &[u8] = include_bytes!("../../../../../assets/server/wt-identity.sh");
 const SERVER_HOST_INSTALL_FLOW: &[u8] =
     include_bytes!("../../../../../assets/server/install-host.sh");
-const CODEX_AUTH_SHARE_FLOW: &[u8] =
-    include_bytes!("../../../../../assets/server/share-codex-auth.sh");
 const SSH_AUTHORIZED_KEYS_SHARE_FLOW: &[u8] =
     include_bytes!("../../../../../assets/server/share-ssh-authorized-keys.sh");
 const PUBLISH_SHARED_FILE: &[u8] =
@@ -25,10 +23,6 @@ fn shell_with_identity_contract(flow: &[u8]) -> Vec<u8> {
     script.push(b'\n');
     script.extend_from_slice(body);
     script
-}
-
-pub(crate) fn codex_auth_share() -> Vec<u8> {
-    shell_with_shared_file_publisher(CODEX_AUTH_SHARE_FLOW)
 }
 
 pub(crate) fn ssh_authorized_keys_share() -> Vec<u8> {
@@ -64,19 +58,12 @@ pub(crate) fn prepare_state(runner: &impl Runner, config: &ServerConfig) -> Resu
         image_dir.display().to_string(),
         config.install.binary_dir.display().to_string(),
         config.libvirt.worlds_dir.display().to_string(),
-        config.codex_paths().sessions.to_owned(),
     ];
     let args = args.iter().map(String::as_str).collect::<Vec<_>>();
-    let paths = config.codex_paths();
     runner.run_script(
         &shell_with_identity_contract(SERVER_HOST_INSTALL_FLOW),
-        &["check", args[1], args[2], args[3], args[4], args[5]],
+        &["check", args[1], args[2], args[3], args[4]],
         "validate server host",
-    )?;
-    runner.run_script(
-        &codex_auth_share(),
-        &["--check", paths.auth, paths.auth_share],
-        "validate Codex authentication share",
     )?;
     runner.run_script(
         &ssh_authorized_keys_share(),
@@ -87,11 +74,6 @@ pub(crate) fn prepare_state(runner: &impl Runner, config: &ServerConfig) -> Resu
         &shell_with_identity_contract(SERVER_HOST_INSTALL_FLOW),
         &args,
         "prepare server host",
-    )?;
-    runner.run_script(
-        &codex_auth_share(),
-        &[paths.auth, paths.auth_share],
-        "prepare Codex authentication share",
     )?;
     runner.run_script(
         &ssh_authorized_keys_share(),
@@ -162,24 +144,18 @@ mod tests {
             std::str::from_utf8(&shell_with_identity_contract(SERVER_HOST_INSTALL_FLOW)).unwrap()
         );
         insta::assert_snapshot!(
-            "composed_codex_auth_share_script",
-            std::str::from_utf8(&codex_auth_share()).unwrap()
-        );
-        insta::assert_snapshot!(
             "composed_ssh_authorized_keys_share_script",
             std::str::from_utf8(&ssh_authorized_keys_share()).unwrap()
         );
     }
 
     #[test]
-    fn host_directory_policies_keep_worlds_and_codex_distinct() {
+    fn host_directory_policies_keep_worlds_distinct() {
         let flow = std::str::from_utf8(SERVER_HOST_INSTALL_FLOW).unwrap();
         assert!(flow
             .contains("ensure_directory \"$WT_IDENTITY_UID\" \"$kvm_gid\" 2770 \"$worlds_dir\""));
         assert!(flow.contains("ensure_qemu_acl \"$worlds_dir\""));
-        assert!(flow.contains(
-            "ensure_directory \"$WT_IDENTITY_UID\" \"$WT_IDENTITY_GID\" 700 \"$codex_sessions\""
-        ));
+        assert!(!flow.contains("codex_sessions"));
     }
 
     #[test]
@@ -198,15 +174,6 @@ mod tests {
                         "/var/lib/wt/images".to_owned(),
                         "/usr/local/bin".to_owned(),
                         "/var/lib/libvirt/images/wt".to_owned(),
-                        "/home/wt/.config/wt/kvm-test/codex/sessions".to_owned(),
-                    ],
-                ),
-                (
-                    "validate Codex authentication share".to_owned(),
-                    vec![
-                        "--check".to_owned(),
-                        "/home/wt/.config/wt/kvm-test/codex/auth.json".to_owned(),
-                        "/home/wt/.config/wt/kvm-test/codex/auth-share".to_owned(),
                     ],
                 ),
                 (
@@ -221,14 +188,6 @@ mod tests {
                         "/var/lib/wt/images".to_owned(),
                         "/usr/local/bin".to_owned(),
                         "/var/lib/libvirt/images/wt".to_owned(),
-                        "/home/wt/.config/wt/kvm-test/codex/sessions".to_owned(),
-                    ],
-                ),
-                (
-                    "prepare Codex authentication share".to_owned(),
-                    vec![
-                        "/home/wt/.config/wt/kvm-test/codex/auth.json".to_owned(),
-                        "/home/wt/.config/wt/kvm-test/codex/auth-share".to_owned(),
                     ],
                 ),
                 ("prepare SSH authorized keys share".to_owned(), vec![]),
