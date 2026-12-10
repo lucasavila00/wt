@@ -6,8 +6,8 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 use wt_control_protocol::SshAccess;
 use wt_libvirt_kvm::{
-    CaptureRequest, GuestTransport, Machine, MachineInspection, MachineProvider, MachineSpec,
-    RunRequest, WorkerError,
+    GuestTransport, Machine, MachineInspection, MachineProvider, MachineSpec, RunRequest,
+    WorkerError,
 };
 use wt_world::WorldId;
 

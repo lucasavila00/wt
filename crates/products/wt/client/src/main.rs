@@ -1,6 +1,4 @@
 use anyhow::{bail, Context as _, Result};
-#[cfg(test)]
-use clap::CommandFactory as _;
 use clap::{Parser, Subcommand};
 use std::fmt::Write as _;
 use std::io::Write;
@@ -13,7 +11,6 @@ use wt_client::inventory::{self, ContextWorld};
 use wt_client::transport::ContextError;
 use wt_control_protocol::{ApiRequest, Operation, Response};
 
-mod api;
 mod code;
 mod create;
 mod git_author;
@@ -22,12 +19,6 @@ mod reports;
 mod shell;
 
 const TEST_SERVER_WARNING: &str = "WARNING: WT E2E TEST SERVER — test fixtures are installed.";
-#[cfg(test)]
-const API_TYPESCRIPT_CONTRACT: &str = include_str!("../../../../../api/api.ts");
-const API_HELP: &str = concat!(
-    "CANONICAL TYPESCRIPT CONTRACT:\n\n",
-    include_str!("../../../../../api/api.ts")
-);
 #[cfg(test)]
 use git_author::{parse_git_config_value, required_git_config_error};
 
@@ -64,9 +55,6 @@ enum Command {
     Reports,
     /// Clear reports submitted about wt-tools.
     ClearReports,
-    /// Read one versioned JSON API request from standard input.
-    #[command(after_long_help = API_HELP)]
-    Api,
     /// Show client and configured server build identities.
     Diagnostics,
 }
@@ -80,9 +68,6 @@ fn main() {
 
 fn run_from(args: Vec<std::ffi::OsString>) -> Result<()> {
     let command = Cli::parse_from(args).command;
-    if matches!(command, Command::Api) {
-        return api::run();
-    }
     let config = ClientConfig::load()?;
     let test_server = local_test_server(&config);
     if test_server {
@@ -237,7 +222,6 @@ fn run_from(args: Vec<std::ffi::OsString>) -> Result<()> {
         Command::Reports => reports::show(&config)?,
         Command::ClearReports => reports::clear(&config)?,
         Command::Diagnostics => print_diagnostics(&config),
-        Command::Api => unreachable!("API requests return before loading interactive client state"),
     }
     Ok(())
 }

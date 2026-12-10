@@ -216,7 +216,6 @@ impl Store {
     }
 
     pub fn reconcile_interrupted(&self) -> Result<(), StoreError> {
-        self.clear_incomplete_api_mutations()?;
         self.registry.read(|connection| {
             diesel::update(
                 worlds::table.filter(
