@@ -39,8 +39,7 @@ help menu; `Esc` closes it.
 
 The Worlds activity shows cards with each world's status, resources, and
 actionable details. Each card lists its observed Byobu panes and shows a
-running world as idle when none has changed recently. It also shows up to three
-recent Git repositories recorded for the world, with writes before reads. Live
+running world as idle when none has changed recently. Live
 refreshes cards only for Byobu panes in the guest `wt-host` session. Each
 preview is the latest captured frame for its exact observed pane, independent of
 the currently selected Byobu tab or world SSH playback screen. `Enter` or left

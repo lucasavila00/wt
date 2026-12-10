@@ -1,6 +1,5 @@
 //! Shared control-plane wire types for `wt` and server helpers.
 
-mod activity;
 mod capacity;
 mod create;
 mod exec;
@@ -10,9 +9,6 @@ mod rename_tests;
 mod reports;
 mod validation;
 
-pub use activity::{
-    GitActivity, GitActivityKind, GitActivityQuery, WtToolsActivity, WtToolsActivityQuery,
-};
 pub use capacity::{Capacity, CapacityResource};
 pub use create::{validate_create_world_resources, CreateWorld};
 pub use exec::{ExecCommand, ExecOutput};
@@ -29,7 +25,7 @@ use uuid::Uuid;
 pub use validation::{InvalidWorldName, WorldName};
 pub use wt_world::WorldId;
 
-pub const PROTOCOL_VERSION: u32 = 22;
+pub const PROTOCOL_VERSION: u32 = 23;
 pub const BUILD_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const GIT_COMMIT_SHA: &str = env!("WT_GIT_COMMIT_SHA");
 pub const BUILD_DESCRIPTION: &str = concat!(
@@ -137,8 +133,6 @@ pub enum Operation {
     ListAgentToolReports,
     ClearAgentToolReports,
     ListPaneObservations,
-    ListGitActivity { query: GitActivityQuery },
-    ListWtToolsActivity { query: WtToolsActivityQuery },
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -237,12 +231,6 @@ pub enum Response {
     },
     PaneObservations {
         panes: Vec<PaneObservation>,
-    },
-    GitActivity {
-        activity: Vec<GitActivity>,
-    },
-    WtToolsActivity {
-        activity: Vec<WtToolsActivity>,
     },
     WorldDeleted {
         world_id: WorldId,
@@ -531,7 +519,7 @@ mod tests {
         }));
         insta::assert_snapshot!(serde_json::to_string_pretty(&response).unwrap(), @r###"
         {
-          "protocol_version": 22,
+          "protocol_version": 23,
           "outcome": "error",
           "error": {
             "code": "capacity",
@@ -567,7 +555,7 @@ mod tests {
           "memory_mib": 4096,
           "name": "build-world",
           "operation": "create_world",
-          "protocol_version": 22,
+          "protocol_version": 23,
           "vcpus": 2
         }
         "###);
@@ -623,7 +611,7 @@ mod tests {
     fn progress_is_a_line_delimited_wire_event() {
         insta::assert_snapshot!(serde_json::to_string_pretty(&ApiProgress::new("Waiting for the guest transport...".into())).unwrap(), @r###"
         {
-          "protocol_version": 22,
+          "protocol_version": 23,
           "event": "progress",
           "message": "Waiting for the guest transport..."
         }
@@ -643,11 +631,11 @@ mod tests {
         insta::assert_snapshot!(serde_json::to_string_pretty(&(request, response)).unwrap(), @r###"
         [
           {
-            "protocol_version": 22,
+            "protocol_version": 23,
             "operation": "server_info"
           },
           {
-            "protocol_version": 22,
+            "protocol_version": 23,
             "outcome": "ok",
             "response": {
               "response": "server_info",
