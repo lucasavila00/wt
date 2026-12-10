@@ -9,10 +9,10 @@ scripts/install-server --config ./server.toml
 ```
 
 The installer prepares libvirt, capacity state, pane observation, and a
-verified guest golden image. Every image contains Git, OpenSSH, QEMU
-guest support, Byobu (with a recent tmux backend), and WT's guest helpers.
-Language toolchains and other development packages are not baked in; install
-them inside a world when needed.
+verified guest golden image. Every image contains OpenSSH, QEMU guest support,
+Byobu (with a recent tmux backend), and WT's guest helpers. Language toolchains
+and other development packages are not baked in; install them inside a world
+when needed.
 
 Golden-image rebuilds refresh the minimal guest layer and WT binaries from the
 pinned Ubuntu cloud image.
@@ -29,7 +29,6 @@ Request-initialization failures are recorded in the server journal. Inspect
 them with `journalctl -u wts.service` when a client reports a context
 refresh failure.
 
-
 The server also exports `/home/wt/.ssh/authorized_keys` read-only to every
 world. A systemd path unit republishes changes atomically, so adding or removing
 a key on the KVM host updates SSH access to all running worlds without
@@ -38,16 +37,15 @@ recreating them. Other files under `/home/wt/.ssh` are never exposed.
 Provisioning is not resumable. Remove a failed world and recreate it from the
 golden image. A world disk cannot be smaller than the image build disk.
 
-The pane-observation gateway identifies each guest from its vsock peer CID and
-active libvirt domain. Worlds receive no host credentials through that path.
+After upgrading WT, run `make nuke` and reinstall. There is no migration path
+for prior installs, schemas, or generated configuration.
 
 ## Reset
 
 `make clear` removes runtime state while preserving verified golden images.
 `make nuke` removes the complete WT installation state, including worlds,
-images, services, generated configuration, registry, and encrypted
-credentials. Neither command removes source credentials or installed host
-packages and binaries.
+images, services, generated configuration, and registry. Neither command
+removes source credentials or installed host packages and binaries.
 
 Publishing a rebuilt golden image does not rewrite existing world overlays.
 Each overlay still names its content-addressed backing-image generation, which

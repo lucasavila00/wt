@@ -3,7 +3,7 @@
 Ubuntu 24.04 amd64 server installer and world-image builder.
 
 Its runner, secure file installation, path handling, and SSH credential logic
-come from `wt-installer-support`, which is also used by the standalone Git proxy setup.
+come from `wt-installer-support`.
 
 ```text
 wts validate --config PATH
@@ -30,7 +30,8 @@ the server's supported libvirt ABI. It builds `wtg` as a static
 interpreter or GLIBC symbol requirement.
 
 `PATH` is the install input. It is not the runtime config. Setup accepts matching
-installed state and fails on drift or partial state.
+installed state and fails on drift or partial state. After upgrading WT, run
+`make nuke` and reinstall; there is no migration path.
 
 Membership in `libvirt` grants control of the host hypervisor. Limit it to
 trusted server users.

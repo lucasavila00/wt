@@ -7,9 +7,10 @@
 - create, inspect, start, stop, disk usage, and delete operations;
 - bounded guest command, capture, and file-write transport.
 
-It uses libvirt/KVM and the QEMU guest agent and does not know world access
+It uses libvirt/KVM and the QEMU guest agent. It does not know world access
 policy. `wt-guest::host` composes a machine with the golden-image contract,
-login preparation, SSH proof, Git author, and pane-observation relay install.
+login preparation, SSH proof, optional Git author transfer, pane-observation
+relay install, and shared-file mounts (SSH authorized keys).
 
 `wt-server` owns the world lifecycle and registry metadata. It never persists
 provider-specific identifiers: libvirt derives those internally from the world

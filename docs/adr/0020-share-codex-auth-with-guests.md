@@ -3,19 +3,13 @@
 - Status: Superseded; Codex auth and session mounts were removed. SSH authorized-keys sharing remains (ADR 0044).
 - Date: 2026-08-21
 
-Controllers install and update their agent binaries independently. The server user
-must already be logged in. WT exposes exactly two server-backed resources:
+## Context
 
-- one `/home/wt/.codex/sessions/<world-id>` directory, mounted read-write in
-  its matching world;
-- `/home/wt/.codex/.wt-auth`, an atomically updated export containing only
-  `auth.json`, mounted read-only in worlds.
+WT previously exported Codex authentication and per-world session directories
+into guests over virtiofs.
 
-The guest links the export under `/home/wt/.codex/auth.json`. The `wts` file
-watcher republishes replacements, so running worlds receive refreshed
-authentication without writing it back.
+## Decision
 
-Do not share the complete `.codex` directory. Databases, indexes, logs, locks,
-and other runtime state remain local to each world. Per-world sessions outlive
-stops and must not be mounted into another world. See
-[ADR 0082](0082-scope-codex-sessions-to-worlds.md) for session isolation.
+This decision is withdrawn. WT does not share Codex credentials or history with
+worlds. Shared SSH authorized keys remain under ADR 0044. After upgrading, run
+`make nuke` and reinstall.

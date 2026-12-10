@@ -75,13 +75,9 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
   system prerequisites such as `curl`.
 - In a fresh Ubuntu guest, install the repository system prerequisites with
   `sudo apt-get update && sudo apt-get install -y shellcheck libvirt-dev tmux`.
-  Use Node.js and npm only through NVM: source `$HOME/.nvm/nvm.sh`, then run
-  `nvm install` and `nvm use` using the repository's `.nvmrc` (Node `24.19.0`
-  with npm `11.17.0`), and run `npm ci` from the repository root. Do not
-  install Node.js or npm with apt. If Cargo compiled `virt-sys`
-  before `libvirt-dev` was installed, run `cargo clean -p virt-sys` once so its
-  native link metadata is regenerated.
-- Current system: Ubuntu 24.04 amd64 servers, local and OpenSSH client contexts, libvirt/KVM, Git access, and SSH access to guests.
+  If Cargo compiled `virt-sys` before `libvirt-dev` was installed, run
+  `cargo clean -p virt-sys` once so its native link metadata is regenerated.
+- Current system: Ubuntu 24.04 amd64 servers, local and OpenSSH client contexts, libvirt/KVM, and SSH access to guests. After upgrading WT, operators run `make nuke` and reinstall; there is no migration path.
 - Guest SSH and OpenSSH transport to `wt-server` are in scope; runtime environment overrides and emulation fallback are not.
 - Keep `wt-server` slim. Host setup belongs in `wt-server-installer`. Real-system tests belong in `wt-end-to-end-tests`.
 - Guest golden images are minimal: OS base, SSH, Byobu with a recent tmux

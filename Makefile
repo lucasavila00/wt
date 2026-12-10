@@ -62,13 +62,10 @@ prepare-image:
 shell:
 	cargo run -p wt-client -- shell
 
-check-typescript:
-	npm run check:typescript
-
 ci: static
 	cargo test --workspace --locked
 
-static: check-crate-readmes check-file-lines check-install-checkout check-snapshot-lines check-typescript
+static: check-crate-readmes check-file-lines check-install-checkout check-snapshot-lines
 	@set -e; rg --files assets/world -g '*.sh' | sort | while IFS= read -r file; do \
 		bash -n "$$file"; \
 		shellcheck --shell=sh --severity=warning "$$file"; \

@@ -1,19 +1,18 @@
 # Workspace
 
-The Cargo workspace is organized by product. Shared crates require production
-consumers from at least two products.
+The Cargo workspace is organized around the WT KVM + multiplexer product.
 
 ```text
-crates/products/wt/{client,control-protocol,server,guest}
+crates/products/wt/{client,control-protocol,server,guest,observation}
 crates/products/wt/server-installer
-crates/products/wt/observation
 crates/shared/{libvirt-kvm,workload-registry,installer-support,world}
 crates/tests/end-to-end
 ```
 
-`wt-guest` owns guest lifecycle. `wt-libvirt-kvm`
-owns the supported machine implementation and transport contract.
-`wt-workload-registry` owns all persisted workload state and capacity.
+`wt-observation` owns Live pane observation (host intake + guest relay protocol).
+`wt-guest` owns guest lifecycle. `wt-libvirt-kvm` owns the supported machine
+implementation and transport contract. `wt-workload-registry` owns persisted
+workload state and capacity.
 
 Useful commands:
 
