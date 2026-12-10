@@ -113,7 +113,7 @@ esac
         write_executable(&bin.join("wts"), &server);
         write_executable(
             &bin.join("ssh"),
-            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/ssh-args\"\ncontrol=\nprevious=\nfor argument do\n  if test \"$previous\" = -S; then control=$argument; fi\n  previous=$argument\n  target=$argument\ndone\ncase \"$*\" in\n  *'-O check'*) test -e \"$control\" ;;\n  *'/usr/local/bin/wtg codex focus-pane wt-host %1'*) printf 'wt-host:%%1\\n' ;;\n  *'-M -S'*)\n    if test \"$target\" = local.first && test -f \"$HOME/success-creates\"; then\n      while ! test -f \"$HOME/release-first-ssh\"; do sleep 0.05; done\n    fi\n    touch \"$control\"; stty -echo; printf 'session: %s\\n' \"$target\"; exec cat\n    ;;\n  *) exit 2 ;;\nesac\n",
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$HOME/ssh-args\"\ncontrol=\nprevious=\nfor argument do\n  if test \"$previous\" = -S; then control=$argument; fi\n  previous=$argument\n  target=$argument\ndone\ncase \"$*\" in\n  *'-O check'*) test -e \"$control\" ;;\n  *'/usr/local/bin/wtg pane focus wt-host %1'*) printf 'wt-host:%%1\\n' ;;\n  *'-M -S'*)\n    if test \"$target\" = local.first && test -f \"$HOME/success-creates\"; then\n      while ! test -f \"$HOME/release-first-ssh\"; do sleep 0.05; done\n    fi\n    touch \"$control\"; stty -echo; printf 'session: %s\\n' \"$target\"; exec cat\n    ;;\n  *) exit 2 ;;\nesac\n",
         );
         let path = std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(
             &std::env::var_os("PATH").unwrap_or_default(),
@@ -145,7 +145,7 @@ fn command_palette_opens_the_world_form_and_ok_is_clickable() -> Result<()> {
     let fixture = Fixture::new();
     let mut screen = fixture.screen()?;
     screen
-        .wait_for_text("No live Codex panes")?
+        .wait_for_text("No live panes")?
         .press(Key::Function(1))?
         .wait_for_text("Command Palette")?
         .type_text("new")?
@@ -154,7 +154,7 @@ fn command_palette_opens_the_world_form_and_ok_is_clickable() -> Result<()> {
         .click(13, 11)?
         .wait_for_text("Review")?
         .press(Key::Escape)?
-        .wait_for_text("No live Codex panes")?
+        .wait_for_text("No live panes")?
         .wait_for_text_gone("Create world")?;
     Ok(())
 }
@@ -164,7 +164,7 @@ fn two_world_creations_run_one_after_the_other() -> Result<()> {
     let fixture = Fixture::new();
     fs::write(fixture.home.path().join("success-creates"), "").unwrap();
     let mut screen = fixture.screen()?;
-    screen.wait_for_text("No live Codex panes")?;
+    screen.wait_for_text("No live panes")?;
 
     submit_world(&mut screen, "first")?;
     screen.wait_for_text("Create local.first")?;
@@ -207,7 +207,7 @@ fn two_world_creations_run_one_after_the_other() -> Result<()> {
 fn capacity_cancellation_acknowledges_and_clears_the_old_tail() -> Result<()> {
     let fixture = Fixture::new();
     let mut screen = fixture.screen()?;
-    screen.wait_for_text("No live Codex panes")?;
+    screen.wait_for_text("No live panes")?;
 
     submit_world(&mut screen, "capacity")?;
     screen.wait_for_text("Create local.capacity")?;
@@ -231,7 +231,7 @@ fn world_creation_runs_behind_a_live_progress_notification() -> Result<()> {
     let fixture = Fixture::new();
     let mut screen = fixture.screen()?;
     screen
-        .wait_for_text("No live Codex panes")?
+        .wait_for_text("No live panes")?
         .press(Key::Function(1))?
         .type_text("new")?
         .press(Key::Enter)?
@@ -259,7 +259,7 @@ fn world_creation_progress_can_be_hidden_without_blocking_navigation() -> Result
     let fixture = Fixture::new();
     let mut screen = fixture.screen()?;
     screen
-        .wait_for_text("No live Codex panes")?
+        .wait_for_text("No live panes")?
         .press(Key::Function(1))?
         .type_text("new")?
         .press(Key::Enter)?
@@ -279,7 +279,7 @@ fn world_creation_progress_can_be_hidden_without_blocking_navigation() -> Result
         .click(97, 1)?
         .wait_for_text_gone("Waiting for the guest transport...")?
         .click(2, 1)?
-        .wait_for_text("No live Codex panes")?;
+        .wait_for_text("No live panes")?;
     Ok(())
 }
 
@@ -288,7 +288,7 @@ fn world_deletion_progress_can_be_hidden_without_blocking_navigation() -> Result
     let fixture = Fixture::new();
     let mut screen = fixture.screen()?;
     screen
-        .wait_for_text("No live Codex panes")?
+        .wait_for_text("No live panes")?
         .press(Key::Function(1))?
         .type_text("delete")?
         .press(Key::Enter)?
@@ -311,7 +311,7 @@ fn world_card_menu_opens_delete_confirmation_without_the_picker() -> Result<()> 
     let fixture = Fixture::new();
     let mut screen = fixture.screen()?;
     screen
-        .wait_for_text("No live Codex panes")?
+        .wait_for_text("No live panes")?
         .press(Key::Tab)?
         .wait_for_text("… Menu")?
         .click(49, 0)?
@@ -328,7 +328,7 @@ fn world_card_menu_opens_delete_confirmation_without_the_picker() -> Result<()> 
 fn pane_observations_refresh_after_startup() -> Result<()> {
     let fixture = Fixture::new();
     let mut screen = fixture.screen()?;
-    screen.wait_for_text("No live Codex panes")?;
+    screen.wait_for_text("No live panes")?;
     fs::write(fixture.home.path().join("pane-observed"), "").unwrap();
     screen
         .wait_for_text("session: local.existing")?
@@ -345,7 +345,7 @@ fn world_cards_correlate_observed_byobu_panes_and_show_idle_worlds() -> Result<(
         .wait_for_text("session: local.existing")?
         .press(Key::Tab)?
         .wait_for_text("IDLE · NO RECENT PANE CHANGE")?
-        .wait_for_text("Codex · window “codex” · STATIC")?
+        .wait_for_text("Pane · window “codex” · STATIC")?
         .wait_for_text("wtg: opened PR #42 for wt/topic")?
         .wait_for_text("Git: pushed wt/topic")?
         .wait_for_text("Git: fetched from github.com/owner/read")?;
@@ -366,9 +366,7 @@ fn live_preview_focuses_the_matching_byobu_pane_and_opens_its_world() -> Result<
     assert_eq!(calls.lines().count(), 3);
     assert!(calls.starts_with("-M -S "));
     assert!(calls.contains("-O check -- local.existing-direct"));
-    assert!(
-        calls.contains("-- local.existing-direct /usr/local/bin/wtg codex focus-pane wt-host %1")
-    );
+    assert!(calls.contains("-- local.existing-direct /usr/local/bin/wtg pane focus wt-host %1"));
     Ok(())
 }
 

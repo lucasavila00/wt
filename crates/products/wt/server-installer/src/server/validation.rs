@@ -35,8 +35,6 @@ pub(crate) fn prepare_e2e(input_path: &Path) -> Result<()> {
         );
     }
     prepare_test_provider_fixtures(&input)?;
-    let paths = input.materialize().codex_paths();
-    prepare_test_codex_fixture(paths.auth, paths.auth_share, paths.sessions)?;
     validate_agent_tools_files(&input)
 }
 
@@ -104,63 +102,4 @@ fn require_test_fixture_path(path: &Path) -> Result<()> {
 fn set_test_fixture_group(path: &Path) -> Result<()> {
     chown(path, None, Some(Gid::from_raw(wt_guest::GUEST_GID)))
         .with_context(|| format!("set WT group on E2E fixture {}", path.display()))
-}
-
-fn prepare_test_codex_fixture(auth: &str, auth_share: &str, sessions: &str) -> Result<()> {
-    let auth = Path::new(auth);
-    require_test_fixture_path(auth)?;
-    require_test_fixture_path(Path::new(auth_share))?;
-    require_test_fixture_path(Path::new(sessions))?;
-    prepare_codex_fixture(auth, Path::new(auth_share), Path::new(sessions))
-}
-
-fn prepare_codex_fixture(auth: &Path, auth_share: &Path, sessions: &Path) -> Result<()> {
-    let root = auth
-        .parent()
-        .ok_or_else(|| anyhow::anyhow!("test Codex auth has no parent"))?;
-    for directory in [root, auth_share, sessions] {
-        fs::create_dir_all(directory)?;
-        fs::set_permissions(directory, fs::Permissions::from_mode(0o700))?;
-        set_test_fixture_group(directory)?;
-    }
-    if !auth.exists() {
-        let mut file = OpenOptions::new().write(true).create_new(true).open(auth)?;
-        file.write_all(b"{\"test\":true}\n")?;
-        file.set_permissions(fs::Permissions::from_mode(0o600))?;
-    }
-    set_test_fixture_group(auth)?;
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_codex_fixture_is_isolated_and_does_not_overwrite_auth() {
-        let directory = tempfile::tempdir().unwrap();
-        let root = directory.path().join("codex");
-        let auth = root.join("auth.json");
-        let share = root.join("auth-share");
-        let sessions = root.join("sessions");
-
-        prepare_codex_fixture(&auth, &share, &sessions).unwrap();
-        assert_eq!(fs::read(&auth).unwrap(), b"{\"test\":true}\n");
-        assert_eq!(
-            fs::metadata(&auth).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
-        assert_eq!(
-            fs::metadata(&share).unwrap().permissions().mode() & 0o777,
-            0o700
-        );
-        assert_eq!(
-            fs::metadata(&sessions).unwrap().permissions().mode() & 0o777,
-            0o700
-        );
-
-        fs::write(&auth, b"existing\n").unwrap();
-        prepare_codex_fixture(&auth, &share, &sessions).unwrap();
-        assert_eq!(fs::read(&auth).unwrap(), b"existing\n");
-    }
 }

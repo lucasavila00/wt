@@ -29,7 +29,7 @@ enum SetupCommand {
         #[arg(long)]
         config: PathBuf,
     },
-    /// Create the isolated non-production Codex fixture for KVM E2E.
+    /// Create the isolated non-production fixture for KVM E2E.
     PrepareE2e {
         /// Path to the E2E install input TOML.
         #[arg(long)]

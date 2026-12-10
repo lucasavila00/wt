@@ -1,8 +1,0 @@
-approval_policy = "never"
-sandbox_mode = "danger-full-access"
-
-[[hooks.SessionStart]]
-
-[[hooks.SessionStart.hooks]]
-type = "command"
-command = '''wtg tools world-prompt'''

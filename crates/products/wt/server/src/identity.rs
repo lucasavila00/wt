@@ -1,4 +1,3 @@
-use crate::CodexPaths;
 use nix::unistd::{Gid, Group, Uid, User};
 use std::fs::Metadata;
 use std::os::unix::fs::MetadataExt;
@@ -29,12 +28,9 @@ pub fn validate_process_identity() -> Result<(), String> {
     })
 }
 
-pub fn validate_shared_roots(codex: CodexPaths) -> Result<(), String> {
+pub fn validate_shared_roots() -> Result<(), String> {
     for path in [
         Path::new(SERVER_HOME),
-        Path::new("/home/wt/.codex"),
-        Path::new(codex.sessions),
-        Path::new(codex.auth_share),
         Path::new(crate::SSH_AUTHORIZED_KEYS_SHARE_DIR),
     ] {
         let metadata = std::fs::symlink_metadata(path).map_err(|error| {
@@ -129,14 +125,7 @@ fn validate_shared_root_details(
 }
 
 fn shared_root_mode(path: &Path) -> Option<u32> {
-    path.file_name()
-        .is_some_and(|name| name == "sessions" || name == "auth-share")
-        .then_some(0o700)
-        .or_else(|| {
-            (path == Path::new(crate::CODEX_AUTH_SHARE_DIR)
-                || path == Path::new(crate::SSH_AUTHORIZED_KEYS_SHARE_DIR))
-            .then_some(0o700)
-        })
+    (path == Path::new(crate::SSH_AUTHORIZED_KEYS_SHARE_DIR)).then_some(0o700)
 }
 
 #[cfg(test)]
@@ -194,14 +183,14 @@ mod tests {
     fn shared_root_mismatch_reports_expected_and_actual_values() {
         insta::assert_snapshot!(
             validate_shared_root_details(
-                Path::new("/home/wt/.codex/sessions"),
+                Path::new("/home/wt/.ssh/.wt-authorized-keys"),
                 "directory",
                 1000,
                 1000,
                 0o700,
             )
             .unwrap_err(),
-            @"WT shared root identity mismatch at /home/wt/.codex/sessions: expected non-symlink directory owned by wt:wt (uid/gid=1001:1001); actual type=directory uid/gid=1000:1000; rebootstrap the WT server account before installing or starting WT"
+            @"WT shared root identity mismatch at /home/wt/.ssh/.wt-authorized-keys: expected non-symlink directory owned by wt:wt (uid/gid=1001:1001); actual type=directory uid/gid=1000:1000; rebootstrap the WT server account before installing or starting WT"
         );
     }
 
@@ -209,34 +198,22 @@ mod tests {
     fn private_shared_root_mode_is_enforced() {
         insta::assert_snapshot!(
             validate_shared_root_details(
-                Path::new("/home/wt/.codex/sessions"),
+                Path::new("/home/wt/.ssh/.wt-authorized-keys"),
                 "directory",
                 1001,
                 1001,
                 0o750,
             )
             .unwrap_err(),
-            @"WT shared root mode mismatch at /home/wt/.codex/sessions: expected mode=0700; actual mode=0750; rebootstrap the WT server account before installing or starting WT"
+            @"WT shared root mode mismatch at /home/wt/.ssh/.wt-authorized-keys: expected mode=0700; actual mode=0750; rebootstrap the WT server account before installing or starting WT"
         );
     }
 
     #[test]
     fn shared_roots_cover_the_host_guest_owner_boundary() {
         assert_eq!(
-            [
-                SERVER_HOME,
-                "/home/wt/.codex",
-                crate::CODEX_SESSIONS_PATH,
-                crate::CODEX_AUTH_SHARE_DIR,
-                crate::SSH_AUTHORIZED_KEYS_SHARE_DIR,
-            ],
-            [
-                "/home/wt",
-                "/home/wt/.codex",
-                "/home/wt/.codex/sessions",
-                "/home/wt/.codex/.wt-auth",
-                "/home/wt/.ssh/.wt-authorized-keys",
-            ]
+            [SERVER_HOME, crate::SSH_AUTHORIZED_KEYS_SHARE_DIR,],
+            ["/home/wt", "/home/wt/.ssh/.wt-authorized-keys",]
         );
     }
 }

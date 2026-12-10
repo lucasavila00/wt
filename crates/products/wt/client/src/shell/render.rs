@@ -171,7 +171,7 @@ fn draw_control(frame: &mut Frame<'_>, model: &ShellModel, creation: Option<&Flo
         }
         Activity::Live => {
             let status = model.control().pane_refresh();
-            (status.title("Live Codex screens"), status.failure())
+            (status.title("Live panes"), status.failure())
         }
     };
     let capacity = wt_client::inventory::format_capacity(model.control().capacity());

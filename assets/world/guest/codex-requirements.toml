@@ -1,3 +1,0 @@
-[models.new_thread]
-model = "gpt-5.6-terra"
-model_reasoning_effort = "high"

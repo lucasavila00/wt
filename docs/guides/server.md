@@ -1,8 +1,7 @@
 # Server operations
 
 WT servers run Ubuntu 24.04 amd64 with KVM. Install as the normal `wt` user,
-never as root. Log in to Codex as that user before installation; the installer
-requires a regular, user-owned `/home/wt/.codex/auth.json`.
+never as root.
 
 ```text
 cp examples/server-config/wt-server.development.toml ./server.toml
@@ -13,39 +12,15 @@ The installer prepares libvirt, capacity state, the agent tool gateway, and a
 verified guest golden image. Every image contains Git, OpenSSH, QEMU
 guest support, Byobu, tmux, Diffo, WT's guest helpers, current Rust/Cargo,
 Go, Python/uv, Node.js/nvm, build tools, CLI utilities including ShellCheck,
-Docker with Compose, and the interactive Codex CLI.
+Docker with Compose.
 
 Golden-image rebuilds reuse a verified local development-tools cache and refresh
 WT's guest binaries instead of reinstalling language toolchains. Changing the
 tool-layer policy invalidates the cache and fetches current upstream releases.
 
-## Codex defaults
-
-WT supplies `gpt-5.6-terra` and `high` reasoning effort as the defaults for new
-Codex threads. They are defaults, not restrictions: an explicit model or
-reasoning selection for a thread overrides them. Existing threads keep their
-current selection.
-
-WT bakes these settings into each golden image at
-`/etc/codex/requirements.toml`; their repository source is
-[assets/world/guest/codex-requirements.toml](../../assets/world/guest/codex-requirements.toml).
-Change that source and rebuild the image instead of editing a world. Existing
-world overlays retain their current backing image, so they do not receive a
-changed default.
-
-Every new world has `codex` on PATH, with the version pinned in
-`assets/world/guest/codex-version`. The image supplies the initial user configuration
-for unrestricted execution inside the guest and the WT world-context hook. Users
-can edit that configuration in their world. Rebuild the image to change the
-preinstalled CLI; existing worlds retain their installed version.
-
 Controllers install and supervise their agent runtimes through `exec_world`.
 Long-running installation jobs and services must use a guest process supervisor;
 each execution request has a 60-second deadline.
-
-Codex authentication is shared read-only. Each world receives a read-write
-mount of only its own server-backed sessions directory; user configuration,
-databases, indexes, logs, and locks remain local to that world.
 
 Installation requires a clean checkout: staged, unstaged, and untracked files
 are all rejected before a production build starts. `wts --version`
@@ -59,14 +34,6 @@ Request-initialization failures are recorded in the server journal. Inspect
 them with `journalctl -u wts.service` when a client reports a context
 refresh failure.
 
-The installer creates a server-backed Codex sessions root and a read-only
-authentication export. Each world receives its own sessions directory through
-virtiofs. History is outside world disk quotas and needs a separate backup; it
-is not live pane state.
-
-Refresh expired Codex authentication as the server `wt` user. A systemd path
-unit atomically republishes `auth.json`; running worlds receive the replacement
-automatically and cannot write it back.
 
 The server also exports `/home/wt/.ssh/authorized_keys` read-only to every
 world. A systemd path unit republishes changes atomically, so adding or removing

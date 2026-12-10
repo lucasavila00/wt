@@ -1,6 +1,6 @@
 # ADR 0082: Scope Codex sessions to worlds
 
-- Status: Accepted
+- Status: Superseded; Codex session mounts were removed from WT.
 - Date: 2026-08-27
 
 ## Context

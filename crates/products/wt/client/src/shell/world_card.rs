@@ -76,7 +76,7 @@ pub(super) fn pane_lines(world: &ShellWorld, cards: &[PaneCard]) -> Vec<Line<'st
             };
             belongs_to_world(card, world).then(|| {
                 Line::from(vec![
-                    Span::styled("Codex · window ", super::render::muted_style()),
+                    Span::styled("Pane · window ", super::render::muted_style()),
                     Span::raw(format!("“{}” · {}", render.window_name, pane_status(card))),
                 ])
             })
@@ -84,7 +84,7 @@ pub(super) fn pane_lines(world: &ShellWorld, cards: &[PaneCard]) -> Vec<Line<'st
         .collect::<Vec<_>>();
     if lines.is_empty() {
         vec![Line::styled(
-            "Codex no observed Byobu panes",
+            "No observed Byobu panes",
             super::render::muted_style(),
         )]
     } else {
@@ -103,7 +103,7 @@ fn bounded_pane_lines(lines: &[Line<'static>], maximum: usize) -> Vec<Line<'stat
     let hidden = lines.len() - shown;
     let mut visible = lines[..shown].to_vec();
     visible.push(Line::styled(
-        format!("Codex +{hidden} more panes"),
+        format!("+{hidden} more panes"),
         super::render::muted_style(),
     ));
     visible
@@ -407,8 +407,8 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n"),
             @r###"
-        Codex · window “codex” · CHANGING
-        Codex · window “make” · STATIC
+        Pane · window “codex” · CHANGING
+        Pane · window “make” · STATIC
         "###
         );
     }
@@ -431,7 +431,7 @@ mod tests {
             @r###"
         wtg: opened PR #42 for wt/topic · github.com/owner/write
         Git: pushed wt/topic to github.com/owner/write
-        Codex no observed Byobu panes
+        No observed Byobu panes
         "###
         );
     }
@@ -555,12 +555,12 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n"),
             @r###"
-        Codex · window “codex” · CHANGING
-        Codex · window “make” · CHANGING
-        Codex · window “window-3” · CHANGING
-        Codex · window “window-4” · CHANGING
-        Codex · window “window-5” · CHANGING
-        Codex +3 more panes
+        Pane · window “codex” · CHANGING
+        Pane · window “make” · CHANGING
+        Pane · window “window-3” · CHANGING
+        Pane · window “window-4” · CHANGING
+        Pane · window “window-5” · CHANGING
+        +3 more panes
         "###
         );
     }

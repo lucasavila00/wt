@@ -1,12 +1,12 @@
 ---
 source: crates/products/wt/client/src/shell/world_card.rs
-assertion_line: 445
+assertion_line: 482
 expression: "rendered_card(&loading, &[], 52)"
 ---
 ┌ 󰐊 RUNNING ─────────────────────────────── … Menu ┐
 │ars.loading-panda                                 │
 │2 CPU · 4G · 1G/32G disk                          │
-│Codex no observed Byobu panes                     │
+│No observed Byobu panes                           │
 ├─ Action history ─────────────────────────────────┤
 │Loading…                                          │
 │                                                  │

@@ -1,5 +1,6 @@
 ---
 source: crates/shared/libvirt-kvm/src/worker/world.rs
+assertion_line: 135
 expression: xml
 ---
 <domain type='kvm'>
@@ -33,17 +34,7 @@ expression: xml
     </interface>
     <filesystem type='mount' accessmode='passthrough'>
       <driver type='virtiofs'/>
-      <source dir='/home/wt/.codex/sessions &amp; rollouts/01234567-89ab-cdef-0123-456789abcdef'/>
-      <target dir='wt-codex-integration-sessions'/>
-    </filesystem>
-    <filesystem type='mount' accessmode='passthrough'>
-      <driver type='virtiofs'/>
-      <source dir='/home/wt/.codex/.wt-auth'/>
-      <target dir='wt-codex-integration-auth'/>
-    </filesystem>
-    <filesystem type='mount' accessmode='passthrough'>
-      <driver type='virtiofs'/>
-      <source dir='/home/wt/.ssh/.wt-authorized-keys'/>
+      <source dir='/home/wt/.ssh/.wt-authorized-keys &amp; keys'/>
       <target dir='wt-ssh-authorized-keys'/>
     </filesystem>
     <channel type='unix'>

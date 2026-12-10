@@ -28,10 +28,6 @@ pub(super) const INSTALL_DEVELOPMENT_TOOLS: &[u8] =
     include_bytes!("../../../../../../assets/world/shared/install-development-tools.sh");
 const INSTALL_TERMINAL: &[u8] =
     include_bytes!("../../../../../../assets/world/shared/install-terminal.sh");
-const INSTALL_CODEX: &[u8] =
-    include_bytes!("../../../../../../assets/world/shared/install-codex.sh");
-const CODEX_CONFIG: &[u8] =
-    include_bytes!("../../../../../../assets/world/guest/codex-config.toml");
 const INSTALL_DIFFO: &[u8] =
     include_bytes!("../../../../../../assets/world/shared/install-diffo.sh");
 pub(super) const DEVELOPMENT_TOOLS_CACHE_BUILD: &[u8] =
@@ -50,7 +46,8 @@ const CONFIGURE_GIT_AUTHOR: &[u8] =
     include_bytes!("../../../../../../assets/world/shared/configure-git-author.sh");
 const INSTALL_AGENT_TOOLS: &[u8] =
     include_bytes!("../../../../../../assets/world/shared/install-agent-tools.sh");
-const MOUNT_CODEX: &[u8] = include_bytes!("../../../../../../assets/world/shared/mount-codex.sh");
+const MOUNT_SHARED_FILES: &[u8] =
+    include_bytes!("../../../../../../assets/world/shared/mount-shared-files.sh");
 const NETWORK_CONFIG: &[u8] = b"network:\n  version: 2\n  ethernets:\n    primary:\n      match:\n        name: \"en*\"\n      dhcp4: true\n      dhcp-identifier: mac\n";
 const BUILD_LOCK_PATH: &str = "/run/wt-image-build/lock";
 pub(super) const IMAGE_KIND: &str = "guest";
@@ -150,8 +147,6 @@ pub(super) fn run_kvm_build<R: Runner>(
     let install_packages = build_dir.join("install-packages.sh");
     let install_development_tools = build_dir.join("install-development-tools.sh");
     let install_terminal = build_dir.join("install-terminal.sh");
-    let install_codex = build_dir.join("install-codex.sh");
-    let codex_config = build_dir.join("codex-config.toml");
     let install_diffo = build_dir.join("install-diffo.sh");
     let shared_recipe = build_dir.join("shared-build-image.sh");
     let guest_recipe = build_dir.join("guest-build-image.sh");
@@ -160,7 +155,7 @@ pub(super) fn run_kvm_build<R: Runner>(
     let configure_access = build_dir.join("configure-access.sh");
     let configure_git_author = build_dir.join("configure-git-author.sh");
     let install_agent_tools = build_dir.join("install-agent-tools.sh");
-    let mount_codex = build_dir.join("mount-codex.sh");
+    let mount_shared_files = build_dir.join("mount-shared-files.sh");
 
     match source {
         BuildSource::CloudImage => {
@@ -213,7 +208,7 @@ pub(super) fn run_kvm_build<R: Runner>(
             access_sha256: &sha_bytes(CONFIGURE_ACCESS),
             git_author_sha256: &sha_bytes(CONFIGURE_GIT_AUTHOR),
             agent_tools_sha256: &sha_bytes(INSTALL_AGENT_TOOLS),
-            mount_codex_sha256: &sha_bytes(MOUNT_CODEX),
+            mount_shared_files_sha256: &sha_bytes(MOUNT_SHARED_FILES),
         }
         .render(),
     )
@@ -222,8 +217,6 @@ pub(super) fn run_kvm_build<R: Runner>(
     fs::write(&install_development_tools, INSTALL_DEVELOPMENT_TOOLS)
         .context("write development tools installer")?;
     fs::write(&install_terminal, INSTALL_TERMINAL).context("write terminal installer")?;
-    fs::write(&install_codex, INSTALL_CODEX).context("write Codex installer")?;
-    fs::write(&codex_config, CODEX_CONFIG).context("write Codex configuration")?;
     fs::write(&install_diffo, INSTALL_DIFFO).context("write Diffo installer")?;
     fs::write(&shared_recipe, spec.main_recipe).context("write image recipe")?;
     fs::write(&guest_recipe, spec.guest_recipe).context("write guest image recipe")?;
@@ -234,7 +227,7 @@ pub(super) fn run_kvm_build<R: Runner>(
         .context("write shared guest Git author setup")?;
     fs::write(&install_agent_tools, INSTALL_AGENT_TOOLS)
         .context("write shared agent tool setup")?;
-    fs::write(&mount_codex, MOUNT_CODEX).context("write Codex mount setup")?;
+    fs::write(&mount_shared_files, MOUNT_SHARED_FILES).context("write shared-file mount setup")?;
     fs::write(&network_config, NETWORK_CONFIG).context("write image network configuration")?;
 
     let mut customize = Command::new("sudo");
@@ -255,8 +248,6 @@ pub(super) fn run_kvm_build<R: Runner>(
             "/var/tmp/wt-install-terminal.sh",
         ),
         (install_diffo.as_path(), "/var/tmp/wt-install-diffo.sh"),
-        (install_codex.as_path(), "/var/tmp/wt-install-codex.sh"),
-        (codex_config.as_path(), "/var/tmp/wt-codex-config.toml"),
         (shared_recipe.as_path(), "/var/tmp/wt-image-build.sh"),
         (guest_recipe.as_path(), "/var/tmp/wt-guest-image-build.sh"),
         (tmux_config.as_path(), "/var/tmp/wt-tmux.conf"),
@@ -270,7 +261,10 @@ pub(super) fn run_kvm_build<R: Runner>(
             install_agent_tools.as_path(),
             "/var/tmp/wt-guest-agent-tools",
         ),
-        (mount_codex.as_path(), "/var/tmp/wt-guest-mount-codex"),
+        (
+            mount_shared_files.as_path(),
+            "/var/tmp/wt-guest-mount-shared-files",
+        ),
         (network_config.as_path(), "/etc/netplan/50-wt.yaml"),
     ] {
         customize

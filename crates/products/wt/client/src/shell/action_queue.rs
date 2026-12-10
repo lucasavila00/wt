@@ -271,7 +271,7 @@ pub(super) fn label(intent: &Intent) -> String {
     match intent {
         Intent::Create(input) => format!("Create {}.{}", input.context, input.name),
         Intent::Delete(world) => format!("Delete {}", world.name),
-        Intent::OpenPane(_) => "Open Codex pane".into(),
+        Intent::OpenPane(_) => "Open pane".into(),
         Intent::Reconnect(identity) => format!("Reconnect {}", identity.context),
     }
 }

@@ -7,20 +7,7 @@ pub const DEFAULT_AGENT_TOOL_VSOCK_PORT: u32 = wt_agent_tool_gateway::VSOCK_PORT
 pub const AGENT_TOOL_VSOCK_PORT_ENV: &str = wt_agent_tool_gateway::VSOCK_PORT_ENV;
 
 pub const SERVER_CONFIG_PATH: &str = "/etc/wt/server.toml";
-pub const CODEX_AUTH_PATH: &str = "/home/wt/.codex/auth.json";
-pub const CODEX_AUTH_SHARE_DIR: &str = "/home/wt/.codex/.wt-auth";
-pub const CODEX_SESSIONS_PATH: &str = "/home/wt/.codex/sessions";
-pub const TEST_CODEX_AUTH_PATH: &str = "/home/wt/.config/wt/kvm-test/codex/auth.json";
-pub const TEST_CODEX_AUTH_SHARE_DIR: &str = "/home/wt/.config/wt/kvm-test/codex/auth-share";
-pub const TEST_CODEX_SESSIONS_PATH: &str = "/home/wt/.config/wt/kvm-test/codex/sessions";
 pub const SSH_AUTHORIZED_KEYS_SHARE_DIR: &str = "/home/wt/.ssh/.wt-authorized-keys";
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct CodexPaths {
-    pub auth: &'static str,
-    pub auth_share: &'static str,
-    pub sessions: &'static str,
-}
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -83,9 +70,7 @@ pub struct InstallConfig {
 
 impl ServerConfig {
     pub fn load() -> Result<Self, String> {
-        let config = Self::load_runtime_from(Path::new(SERVER_CONFIG_PATH))?;
-        config.validate_codex_sources()?;
-        Ok(config)
+        Self::load_runtime_from(Path::new(SERVER_CONFIG_PATH))
     }
 
     pub fn load_runtime_from(path: &Path) -> Result<Self, String> {
@@ -134,10 +119,8 @@ impl ServerConfig {
                 ));
             }
         }
-        for (name, path) in [("image.path", &self.image.path)] {
-            if path.extension().and_then(|value| value.to_str()) != Some("qcow2") {
-                return Err(format!("{name} must end in .qcow2"));
-            }
+        if self.image.path.extension().and_then(|value| value.to_str()) != Some("qcow2") {
+            return Err("image.path must end in .qcow2".to_owned());
         }
         let image_dir = self
             .image
@@ -198,118 +181,8 @@ impl ServerConfig {
         }
     }
 
-    pub fn codex_paths(&self) -> CodexPaths {
-        if self.test_server {
-            CodexPaths {
-                auth: TEST_CODEX_AUTH_PATH,
-                auth_share: TEST_CODEX_AUTH_SHARE_DIR,
-                sessions: TEST_CODEX_SESSIONS_PATH,
-            }
-        } else {
-            CodexPaths {
-                auth: CODEX_AUTH_PATH,
-                auth_share: CODEX_AUTH_SHARE_DIR,
-                sessions: CODEX_SESSIONS_PATH,
-            }
-        }
-    }
-
-    pub fn validate_codex_sources(&self) -> Result<(), String> {
-        self.validate_codex_login()?;
-        let paths = self.codex_paths();
-        let sessions = Path::new(paths.sessions);
-        match std::fs::symlink_metadata(sessions) {
-            Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {}
-            Ok(_) => {
-                return Err(format!(
-                    "Codex sessions path is not a directory: {}",
-                    sessions.display()
-                ))
-            }
-            Err(error) => {
-                return Err(format!(
-                    "inspect Codex sessions path {}: {error}",
-                    sessions.display()
-                ))
-            }
-        }
-        let auth = Path::new(paths.auth);
-        let share = Path::new(paths.auth_share);
-        let shared_auth = share.join("auth.json");
-        let shared_metadata = std::fs::symlink_metadata(&shared_auth).map_err(|error| {
-            format!(
-                "inspect Codex authentication share {}: {error}",
-                shared_auth.display()
-            )
-        })?;
-        if shared_metadata.file_type().is_symlink() || !shared_metadata.is_file() {
-            return Err(format!(
-                "Codex authentication share must contain a regular copy of {}: {}",
-                auth.display(),
-                shared_auth.display()
-            ));
-        }
-        let auth_contents = std::fs::read(auth).map_err(|error| {
-            format!("read Codex authentication file {}: {error}", auth.display())
-        })?;
-        let shared_contents = std::fs::read(&shared_auth).map_err(|error| {
-            format!(
-                "read Codex authentication share {}: {error}",
-                shared_auth.display()
-            )
-        })?;
-        if auth_contents != shared_contents {
-            return Err(format!(
-                "Codex authentication share does not match {}: {}",
-                auth.display(),
-                shared_auth.display()
-            ));
-        }
-        let entries = std::fs::read_dir(share)
-            .map_err(|error| {
-                format!(
-                    "read Codex authentication share {}: {error}",
-                    share.display()
-                )
-            })?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|error| {
-                format!(
-                    "read Codex authentication share {}: {error}",
-                    share.display()
-                )
-            })?;
-        if entries.len() != 1 {
-            return Err(format!(
-                "Codex authentication share must contain only auth.json: {}",
-                share.display()
-            ));
-        }
-        Ok(())
-    }
-
-    pub fn validate_codex_login(&self) -> Result<(), String> {
-        let auth = Path::new(self.codex_paths().auth);
-        let metadata = std::fs::symlink_metadata(auth).map_err(|error| {
-            format!(
-                "inspect Codex authentication file {}: {error}",
-                auth.display()
-            )
-        })?;
-        if metadata.file_type().is_symlink() || !metadata.is_file() {
-            return Err(format!(
-                "Codex authentication path must be a regular, non-symlink file: {}",
-                auth.display()
-            ));
-        }
-        Ok(())
-    }
-
     fn shared_mounts(&self) -> SharedMounts {
-        let paths = self.codex_paths();
         SharedMounts {
-            sessions_root: PathBuf::from(paths.sessions),
-            auth: PathBuf::from(paths.auth_share),
             ssh_authorized_keys: PathBuf::from(SSH_AUTHORIZED_KEYS_SHARE_DIR),
         }
     }
@@ -399,30 +272,17 @@ binary_dir = "/usr/local/bin"
         assert_eq!(
             machine.shared_mounts,
             Some(SharedMounts {
-                sessions_root: PathBuf::from(CODEX_SESSIONS_PATH),
-                auth: PathBuf::from(CODEX_AUTH_SHARE_DIR),
                 ssh_authorized_keys: PathBuf::from(SSH_AUTHORIZED_KEYS_SHARE_DIR),
             })
         );
     }
 
     #[test]
-    fn test_server_uses_isolated_codex_paths() {
-        let (config, machine) = parse(&format!("test_server = true\n{VALID}")).unwrap();
-
-        assert_eq!(
-            config.codex_paths(),
-            CodexPaths {
-                auth: TEST_CODEX_AUTH_PATH,
-                auth_share: TEST_CODEX_AUTH_SHARE_DIR,
-                sessions: TEST_CODEX_SESSIONS_PATH,
-            }
-        );
+    fn test_server_uses_ssh_authorized_keys_share() {
+        let (_config, machine) = parse(&format!("test_server = true\n{VALID}")).unwrap();
         assert_eq!(
             machine.shared_mounts.unwrap(),
             SharedMounts {
-                sessions_root: PathBuf::from(TEST_CODEX_SESSIONS_PATH),
-                auth: PathBuf::from(TEST_CODEX_AUTH_SHARE_DIR),
                 ssh_authorized_keys: PathBuf::from(SSH_AUTHORIZED_KEYS_SHARE_DIR),
             }
         );

@@ -178,7 +178,7 @@ impl<P: MachineProvider> crate::WorldWorker for Worker<P> {
             Instant::now() + self.readiness_timeout,
             &mut std::io::sink(),
         )?;
-        self.config.mount_codex(
+        self.config.mount_shared_files(
             machine.transport.as_ref(),
             Instant::now() + self.readiness_timeout,
             &mut std::io::sink(),
