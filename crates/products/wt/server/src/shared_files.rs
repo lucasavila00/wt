@@ -1,4 +1,3 @@
-use crate::{SERVER_GID, SERVER_UID};
 use anyhow::{bail, Context, Result};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -148,10 +147,13 @@ fn validate_source(publication: &Publication) -> Result<()> {
             publication.source.display()
         );
     }
-    if metadata.uid() != SERVER_UID || metadata.gid() != SERVER_GID {
+    let expected = crate::server_identity().map_err(anyhow::Error::msg)?;
+    if metadata.uid() != expected.uid || metadata.gid() != expected.gid {
         bail!(
-            "{} ownership mismatch: expected uid={SERVER_UID} gid={SERVER_GID}; actual uid={} gid={}",
+            "{} ownership mismatch: expected uid={} gid={}; actual uid={} gid={}",
             publication.source.display(),
+            expected.uid,
+            expected.gid,
             metadata.uid(),
             metadata.gid()
         );
@@ -165,15 +167,18 @@ fn validate_source(publication: &Publication) -> Result<()> {
 fn validate_share(path: &Path) -> Result<()> {
     let metadata = fs::symlink_metadata(path)
         .with_context(|| format!("inspect shared directory {}", path.display()))?;
+    let expected = crate::server_identity().map_err(anyhow::Error::msg)?;
     if !metadata.file_type().is_dir()
         || metadata.file_type().is_symlink()
-        || metadata.uid() != SERVER_UID
-        || metadata.gid() != SERVER_GID
+        || metadata.uid() != expected.uid
+        || metadata.gid() != expected.gid
         || metadata.mode() & 0o7777 != 0o700
     {
         bail!(
-            "shared directory {} must be a non-symlink directory owned by {SERVER_UID}:{SERVER_GID} with mode 0700",
-            path.display()
+            "shared directory {} must be a non-symlink directory owned by {}:{} with mode 0700",
+            path.display(),
+            expected.uid,
+            expected.gid,
         );
     }
     Ok(())
@@ -182,6 +187,13 @@ fn validate_share(path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn runs_as_wt() -> bool {
+        crate::server_identity().is_ok_and(|identity| {
+            identity.uid == nix::unistd::Uid::effective().as_raw()
+                && identity.gid == nix::unistd::Gid::effective().as_raw()
+        })
+    }
 
     fn publication(root: &Path) -> Publication {
         let source = root.join("source");
@@ -204,9 +216,7 @@ mod tests {
 
     #[test]
     fn publication_is_atomic_and_tracks_source_changes() {
-        if nix::unistd::Uid::effective().as_raw() != SERVER_UID
-            || nix::unistd::Gid::effective().as_raw() != SERVER_GID
-        {
+        if !runs_as_wt() {
             return;
         }
         let temp = tempfile::tempdir().unwrap();
@@ -245,9 +255,7 @@ mod tests {
 
     #[test]
     fn source_symlinks_are_rejected() {
-        if nix::unistd::Uid::effective().as_raw() != SERVER_UID
-            || nix::unistd::Gid::effective().as_raw() != SERVER_GID
-        {
+        if !runs_as_wt() {
             return;
         }
         use std::os::unix::fs::symlink;

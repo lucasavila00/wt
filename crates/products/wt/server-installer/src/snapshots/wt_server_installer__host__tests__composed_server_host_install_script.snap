@@ -4,16 +4,25 @@ expression: "std::str::from_utf8(&shell_with_identity_contract(SERVER_HOST_INSTA
 ---
 #!/bin/sh
 # shellcheck shell=sh
-# Canonical WT host/guest filesystem identity. Keep the Rust identity contract
-# in sync; repository tests compare every field.
+# Canonical WT host/guest filesystem identity. The names and home match the
+# Rust contract (repository tests compare them); the numeric IDs are the host
+# `wt` account's, and guest images are built with the same numbers.
 WT_IDENTITY_USER=wt
 WT_IDENTITY_GROUP=wt
-WT_IDENTITY_UID=1001
-WT_IDENTITY_GID=1001
 WT_IDENTITY_HOME=/home/wt
+WT_IDENTITY_UID=$(id -u "$WT_IDENTITY_USER" 2>/dev/null || true)
+WT_IDENTITY_GID=$(id -g "$WT_IDENTITY_USER" 2>/dev/null || true)
 readonly WT_IDENTITY_USER WT_IDENTITY_GROUP WT_IDENTITY_UID WT_IDENTITY_GID WT_IDENTITY_HOME
 
+wt_require_account() {
+    if test -z "$WT_IDENTITY_UID" || test -z "$WT_IDENTITY_GID"; then
+        echo "WT account $WT_IDENTITY_USER does not exist; run scripts/bootstrap-server-user" >&2
+        return 1
+    fi
+}
+
 wt_require_effective_identity() {
+    wt_require_account || return 1
     wt_actual_user=$(id -un)
     wt_actual_group=$(id -gn)
     wt_actual_uid=$(id -u)
@@ -38,6 +47,7 @@ wt_require_effective_identity() {
 }
 
 wt_require_owned_directory() {
+    wt_require_account || return 1
     wt_identity_path=$1
     if test -L "$wt_identity_path"; then
         wt_actual_type=symlink

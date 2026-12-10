@@ -5,7 +5,7 @@
 
 The golden image owns the guest foundation:
 
-- `wt:wt` at UID/GID `1001:1001` with home `/home/wt`;
+- `wt:wt` with home `/home/wt`, at the host `wt` account's UID/GID (ADR 0039);
 - the shared Byobu workspace profile (tmux is Byobu's backend only);
 - the WT access, optional Git author, Live observation relay, and shared-file
   mount helpers;

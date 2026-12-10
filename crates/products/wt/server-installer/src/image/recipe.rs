@@ -150,6 +150,7 @@ impl ImageRecipe {
 
 pub(super) struct BuildEnvironment<'a> {
     pub(super) kind: &'a str,
+    pub(super) identity: wt_guest::GuestIdentity,
     pub(super) tmux_config_sha256: &'a str,
     pub(super) byobu_color_sha256: &'a str,
     pub(super) access_sha256: &'a str,
@@ -165,8 +166,8 @@ impl BuildEnvironment<'_> {
         self.kind,
         wt_guest::GUEST_USER,
         wt_guest::GUEST_GROUP,
-        wt_guest::GUEST_UID,
-        wt_guest::GUEST_GID,
+        self.identity.uid,
+        self.identity.gid,
         wt_guest::GUEST_HOME,
         BYOBU_VERSION,
         BYOBU_SHA256,
@@ -212,6 +213,7 @@ mod tests {
         insta::assert_snapshot!(
             BuildEnvironment {
                 kind: "guest",
+                identity: wt_guest::GuestIdentity { uid: 990, gid: 990 },
                 tmux_config_sha256: "tmux-config-sha",
                 byobu_color_sha256: "byobu-color-sha",
                 access_sha256: "access-sha",
@@ -224,8 +226,8 @@ mod tests {
 WT_IMAGE_KIND='guest'
 WT_USER='wt'
 WT_GROUP='wt'
-WT_UID='1001'
-WT_GID='1001'
+WT_UID='990'
+WT_GID='990'
 WT_HOME='/home/wt'
 BYOBU_VERSION='7.15-0ubuntu1'
 BYOBU_SHA256='7ed723668e47f44cf6a066ace1ca801dd60e732404213856ac2bfa4d1eb352fc'

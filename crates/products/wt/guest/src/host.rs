@@ -56,7 +56,7 @@ impl<P: MachineProvider> crate::WorldWorker for Worker<P> {
         spec: WorldProvisionSpec<'_>,
         log: &mut dyn Write,
     ) -> Result<GuestAccess, WorkerError> {
-        crate::verify_pinned_image_identity(self.provider.image_path())?;
+        crate::verify_pinned_image_identity(self.provider.image_path(), self.config.identity)?;
         let creation_started = Instant::now();
         let phase_started = Instant::now();
         let readiness_key = ReadinessKey::generate()?;
@@ -366,6 +366,7 @@ mod tests {
             Duration::from_secs(1),
             HostConfig {
                 observation: crate::ObservationConfig { vsock_port: 18017 },
+                identity: crate::GuestIdentity { uid: 990, gid: 990 },
             },
         )
         .unwrap();
@@ -384,6 +385,6 @@ mod tests {
             .unwrap_err();
 
         assert_eq!(create_calls.load(Ordering::SeqCst), 0);
-        insta::assert_snapshot!(error.to_string(), @"guest image guest identity mismatch: expected UID/GID 1001:1001, got 1000:1000");
+        insta::assert_snapshot!(error.to_string(), @"guest image guest identity mismatch: expected UID/GID 990:990, got 1000:1000");
     }
 }

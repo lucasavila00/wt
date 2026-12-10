@@ -14,8 +14,8 @@ pub mod shared_files;
 pub use command::run_from;
 
 pub use identity::{
-    validate_process_identity, validate_shared_roots, SERVER_GID, SERVER_GROUP, SERVER_HOME,
-    SERVER_UID, SERVER_USER,
+    server_identity, validate_process_identity, validate_shared_roots, SERVER_GROUP, SERVER_HOME,
+    SERVER_USER,
 };
 pub use runtime_config::{
     GuestConfig, ImageConfig, InstallConfig, ObservationConfig, ServerConfig, ServerLibvirtConfig,

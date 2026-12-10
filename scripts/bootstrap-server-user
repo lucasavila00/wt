@@ -7,8 +7,6 @@ source "$repository_root/assets/server/wt-identity.sh"
 
 server_user=$WT_IDENTITY_USER
 server_group=$WT_IDENTITY_GROUP
-server_uid=$WT_IDENTITY_UID
-server_gid=$WT_IDENTITY_GID
 server_home=$WT_IDENTITY_HOME
 authorized_keys_source=/root/.ssh/authorized_keys
 authorized_keys_destination=$server_home/.ssh/authorized_keys
@@ -27,28 +25,16 @@ if ! command -v visudo >/dev/null; then
     echo "sudo is required" >&2
     exit 1
 fi
+# The account's numeric IDs are not fixed: an existing `wt` account is reused,
+# and a new one gets the first free regular IDs useradd chooses. Guest images are
+# built with the same numbers, so no other user or group is ever renumbered.
 group_entry=$(getent group "$server_group" || true)
-if [[ -n $group_entry ]]; then
-    IFS=: read -r _ _ actual_gid _ <<<"$group_entry"
-    if [[ $actual_gid != "$server_gid" ]]; then
-        echo "WT server group mismatch: expected group=$server_group gid=$server_gid; actual group=$server_group gid=$actual_gid" >&2
-        exit 1
-    fi
-fi
-gid_entry=$(getent group "$server_gid" || true)
-if [[ -n $gid_entry ]]; then
-    IFS=: read -r actual_group _ actual_gid _ <<<"$gid_entry"
-    if [[ $actual_group != "$server_group" ]]; then
-        echo "WT server group mismatch: expected group=$server_group gid=$server_gid; actual group=$actual_group gid=$actual_gid" >&2
-        exit 1
-    fi
-fi
-
 user_entry=$(getent passwd "$server_user" || true)
 if [[ -n $user_entry ]]; then
-    IFS=: read -r _ _ actual_uid actual_gid _ user_home user_shell <<<"$user_entry"
-    if [[ $actual_uid != "$server_uid" || $actual_gid != "$server_gid" ]]; then
-        echo "WT server user mismatch: expected user=$server_user uid=$server_uid gid=$server_gid; actual user=$server_user uid=$actual_uid gid=$actual_gid" >&2
+    IFS=: read -r _ _ server_uid server_gid _ user_home user_shell <<<"$user_entry"
+    primary_group=$(getent group "$server_gid" | cut -d: -f1)
+    if [[ $primary_group != "$server_group" ]]; then
+        echo "existing user $server_user must have primary group $server_group; actual primary group=${primary_group:-<none>} gid=$server_gid" >&2
         exit 1
     fi
     if [[ $user_home != "$server_home" || $user_shell != /bin/bash ]]; then
@@ -59,17 +45,12 @@ if [[ -n $user_entry ]]; then
         echo "existing user $server_user must have password authentication locked" >&2
         exit 1
     fi
-fi
-uid_entry=$(getent passwd "$server_uid" || true)
-if [[ -n $uid_entry ]]; then
-    IFS=: read -r actual_user _ actual_uid actual_gid _ _ _ <<<"$uid_entry"
-    if [[ $actual_user != "$server_user" ]]; then
-        echo "WT server user mismatch: expected user=$server_user uid=$server_uid gid=$server_gid; actual user=$actual_user uid=$actual_uid gid=$actual_gid" >&2
-        exit 1
-    fi
+elif [[ -e $server_home || -L $server_home ]]; then
+    echo "$server_home exists but user $server_user does not; move it aside before bootstrapping" >&2
+    exit 1
 fi
 
-if [[ -e $server_home || -L $server_home ]]; then
+if [[ -n $user_entry ]]; then
     if [[ -L $server_home || ! -d $server_home ]]; then
         echo "WT server home must be a regular directory: $server_home" >&2
         exit 1
@@ -136,11 +117,16 @@ if [[ -e $sudoers_path || -L $sudoers_path ]]; then
     fi
 fi
 
-if [[ -z $group_entry ]]; then
-    groupadd --gid "$server_gid" "$server_group"
-fi
 if [[ -z $user_entry ]]; then
-    useradd --create-home --uid "$server_uid" --gid "$server_gid" --shell /bin/bash "$server_user"
+    if [[ -n $group_entry ]]; then
+        useradd --create-home --home-dir "$server_home" --gid "$server_group" \
+            --shell /bin/bash "$server_user"
+    else
+        useradd --user-group --create-home --home-dir "$server_home" \
+            --shell /bin/bash "$server_user"
+    fi
+    server_uid=$(id -u "$server_user")
+    server_gid=$(id -g "$server_user")
 fi
 if [[ ! -d $server_home/.ssh ]]; then
     install -d -o "$server_uid" -g "$server_gid" -m 0700 "$server_home/.ssh"

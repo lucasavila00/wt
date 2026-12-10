@@ -3,43 +3,56 @@ use std::fs::Metadata;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-pub const SERVER_USER: &str = wt_guest::WT_IDENTITY.user;
-pub const SERVER_GROUP: &str = wt_guest::WT_IDENTITY.group;
-pub const SERVER_UID: u32 = wt_guest::WT_IDENTITY.uid;
-pub const SERVER_GID: u32 = wt_guest::WT_IDENTITY.gid;
-pub const SERVER_HOME: &str = wt_guest::WT_IDENTITY.home;
+use wt_guest::GuestIdentity;
+
+pub const SERVER_USER: &str = wt_guest::GUEST_USER;
+pub const SERVER_GROUP: &str = wt_guest::GUEST_GROUP;
+pub const SERVER_HOME: &str = wt_guest::GUEST_HOME;
 
 const RECOVERY: &str = "rebootstrap the WT server account before installing or starting WT";
 
+/// The host `wt` account's numeric identity, which every WT host path and
+/// guest image must share.
+pub fn server_identity() -> Result<GuestIdentity, String> {
+    wt_guest::wt_identity().map_err(|error| format!("{error}; {RECOVERY}"))
+}
+
 pub fn validate_process_identity() -> Result<(), String> {
+    let expected = server_identity()?;
     let uid = Uid::effective();
     let gid = Gid::effective();
     let user = User::from_uid(uid)
         .map_err(|error| format!("look up process user for uid={uid}: {error}"))?;
     let group = Group::from_gid(gid)
         .map_err(|error| format!("look up process group for gid={gid}: {error}"))?;
-    validate_identity(Identity {
-        user: user.as_ref().map(|user| user.name.as_str()),
-        group: group.as_ref().map(|group| group.name.as_str()),
-        uid: uid.as_raw(),
-        gid: gid.as_raw(),
-        primary_gid: user.as_ref().map(|user| user.gid.as_raw()),
-        home: user.as_ref().map(|user| user.dir.as_path()),
-    })
+    validate_identity(
+        expected,
+        Identity {
+            user: user.as_ref().map(|user| user.name.as_str()),
+            group: group.as_ref().map(|group| group.name.as_str()),
+            uid: uid.as_raw(),
+            gid: gid.as_raw(),
+            primary_gid: user.as_ref().map(|user| user.gid.as_raw()),
+            home: user.as_ref().map(|user| user.dir.as_path()),
+        },
+    )
 }
 
 pub fn validate_shared_roots() -> Result<(), String> {
+    let expected = server_identity()?;
     for path in [
         Path::new(SERVER_HOME),
         Path::new(crate::SSH_AUTHORIZED_KEYS_SHARE_DIR),
     ] {
         let metadata = std::fs::symlink_metadata(path).map_err(|error| {
             format!(
-                "inspect WT shared root {}: {error}; expected a non-symlink directory owned by {SERVER_USER}:{SERVER_GROUP} (uid/gid={SERVER_UID}:{SERVER_GID}); {RECOVERY}",
-                path.display()
+                "inspect WT shared root {}: {error}; expected a non-symlink directory owned by {SERVER_USER}:{SERVER_GROUP} (uid/gid={}:{}); {RECOVERY}",
+                path.display(),
+                expected.uid,
+                expected.gid,
             )
         })?;
-        validate_shared_root(path, &metadata)?;
+        validate_shared_root(expected, path, &metadata)?;
     }
     Ok(())
 }
@@ -53,18 +66,20 @@ struct Identity<'a> {
     home: Option<&'a Path>,
 }
 
-fn validate_identity(actual: Identity<'_>) -> Result<(), String> {
+fn validate_identity(expected: GuestIdentity, actual: Identity<'_>) -> Result<(), String> {
     if actual.user == Some(SERVER_USER)
         && actual.group == Some(SERVER_GROUP)
-        && actual.uid == SERVER_UID
-        && actual.gid == SERVER_GID
-        && actual.primary_gid == Some(SERVER_GID)
+        && actual.uid == expected.uid
+        && actual.gid == expected.gid
+        && actual.primary_gid == Some(expected.gid)
         && actual.home == Some(Path::new(SERVER_HOME))
     {
         return Ok(());
     }
     Err(format!(
-        "WT server identity mismatch: expected user/group={SERVER_USER}:{SERVER_GROUP} uid/gid={SERVER_UID}:{SERVER_GID} home={SERVER_HOME}; actual user/group={}:{} effective uid/gid={}:{} account primary gid={} home={}; {RECOVERY}",
+        "WT server identity mismatch: expected user/group={SERVER_USER}:{SERVER_GROUP} uid/gid={}:{} home={SERVER_HOME}; actual user/group={}:{} effective uid/gid={}:{} account primary gid={} home={}; {RECOVERY}",
+        expected.uid,
+        expected.gid,
         actual.user.unwrap_or("<unknown>"),
         actual.group.unwrap_or("<unknown>"),
         actual.uid,
@@ -78,8 +93,13 @@ fn validate_identity(actual: Identity<'_>) -> Result<(), String> {
     ))
 }
 
-fn validate_shared_root(path: &Path, metadata: &Metadata) -> Result<(), String> {
+fn validate_shared_root(
+    expected: GuestIdentity,
+    path: &Path,
+    metadata: &Metadata,
+) -> Result<(), String> {
     validate_shared_root_details(
+        expected,
         path,
         metadata_kind(metadata),
         metadata.uid(),
@@ -101,16 +121,19 @@ fn metadata_kind(metadata: &Metadata) -> &'static str {
 }
 
 fn validate_shared_root_details(
+    expected: GuestIdentity,
     path: &Path,
     kind: &str,
     uid: u32,
     gid: u32,
     mode: u32,
 ) -> Result<(), String> {
-    if kind != "directory" || uid != SERVER_UID || gid != SERVER_GID {
+    if kind != "directory" || uid != expected.uid || gid != expected.gid {
         return Err(format!(
-            "WT shared root identity mismatch at {}: expected non-symlink directory owned by {SERVER_USER}:{SERVER_GROUP} (uid/gid={SERVER_UID}:{SERVER_GID}); actual type={kind} uid/gid={}:{}; {RECOVERY}",
+            "WT shared root identity mismatch at {}: expected non-symlink directory owned by {SERVER_USER}:{SERVER_GROUP} (uid/gid={}:{}); actual type={kind} uid/gid={}:{}; {RECOVERY}",
             path.display(),
+            expected.uid,
+            expected.gid,
             uid,
             gid,
         ));
@@ -132,17 +155,22 @@ fn shared_root_mode(path: &Path) -> Option<u32> {
 mod tests {
     use super::*;
 
+    const EXPECTED: GuestIdentity = GuestIdentity { uid: 990, gid: 990 };
+
     #[test]
     fn accepts_the_canonical_identity() {
         assert_eq!(
-            validate_identity(Identity {
-                user: Some("wt"),
-                group: Some("wt"),
-                uid: 1001,
-                gid: 1001,
-                primary_gid: Some(1001),
-                home: Some(Path::new("/home/wt")),
-            }),
+            validate_identity(
+                EXPECTED,
+                Identity {
+                    user: Some("wt"),
+                    group: Some("wt"),
+                    uid: 990,
+                    gid: 990,
+                    primary_gid: Some(990),
+                    home: Some(Path::new("/home/wt")),
+                }
+            ),
             Ok(())
         );
     }
@@ -150,7 +178,7 @@ mod tests {
     #[test]
     fn identity_mismatch_reports_expected_and_actual_values() {
         insta::assert_snapshot!(
-            validate_identity(Identity {
+            validate_identity(EXPECTED, Identity {
                 user: Some("wt"),
                 group: Some("wt"),
                 uid: 1000,
@@ -159,23 +187,23 @@ mod tests {
                 home: Some(Path::new("/srv/wt")),
             })
             .unwrap_err(),
-            @"WT server identity mismatch: expected user/group=wt:wt uid/gid=1001:1001 home=/home/wt; actual user/group=wt:wt effective uid/gid=1000:1000 account primary gid=1000 home=/srv/wt; rebootstrap the WT server account before installing or starting WT"
+            @"WT server identity mismatch: expected user/group=wt:wt uid/gid=990:990 home=/home/wt; actual user/group=wt:wt effective uid/gid=1000:1000 account primary gid=1000 home=/srv/wt; rebootstrap the WT server account before installing or starting WT"
         );
     }
 
     #[test]
     fn account_name_mismatch_reports_expected_and_actual_values() {
         insta::assert_snapshot!(
-            validate_identity(Identity {
+            validate_identity(EXPECTED, Identity {
                 user: Some("builder"),
                 group: Some("builders"),
-                uid: 1001,
-                gid: 1001,
-                primary_gid: Some(1001),
+                uid: 990,
+                gid: 990,
+                primary_gid: Some(990),
                 home: Some(Path::new("/home/wt")),
             })
             .unwrap_err(),
-            @"WT server identity mismatch: expected user/group=wt:wt uid/gid=1001:1001 home=/home/wt; actual user/group=builder:builders effective uid/gid=1001:1001 account primary gid=1001 home=/home/wt; rebootstrap the WT server account before installing or starting WT"
+            @"WT server identity mismatch: expected user/group=wt:wt uid/gid=990:990 home=/home/wt; actual user/group=builder:builders effective uid/gid=990:990 account primary gid=990 home=/home/wt; rebootstrap the WT server account before installing or starting WT"
         );
     }
 
@@ -183,6 +211,7 @@ mod tests {
     fn shared_root_mismatch_reports_expected_and_actual_values() {
         insta::assert_snapshot!(
             validate_shared_root_details(
+                EXPECTED,
                 Path::new("/home/wt/.ssh/.wt-authorized-keys"),
                 "directory",
                 1000,
@@ -190,7 +219,7 @@ mod tests {
                 0o700,
             )
             .unwrap_err(),
-            @"WT shared root identity mismatch at /home/wt/.ssh/.wt-authorized-keys: expected non-symlink directory owned by wt:wt (uid/gid=1001:1001); actual type=directory uid/gid=1000:1000; rebootstrap the WT server account before installing or starting WT"
+            @"WT shared root identity mismatch at /home/wt/.ssh/.wt-authorized-keys: expected non-symlink directory owned by wt:wt (uid/gid=990:990); actual type=directory uid/gid=1000:1000; rebootstrap the WT server account before installing or starting WT"
         );
     }
 
@@ -198,10 +227,11 @@ mod tests {
     fn private_shared_root_mode_is_enforced() {
         insta::assert_snapshot!(
             validate_shared_root_details(
+                EXPECTED,
                 Path::new("/home/wt/.ssh/.wt-authorized-keys"),
                 "directory",
-                1001,
-                1001,
+                990,
+                990,
                 0o750,
             )
             .unwrap_err(),

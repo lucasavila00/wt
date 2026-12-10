@@ -14,7 +14,8 @@ pub(super) fn verify_publication(
     wt_server::validate_process_identity().map_err(anyhow::Error::msg)?;
     wt_server::validate_shared_roots().map_err(anyhow::Error::msg)?;
     let world_id = WorldId::from(uuid::Uuid::nil());
-    let mut machine_config = server.machine_config();
+    let identity = wt_server::server_identity().map_err(anyhow::Error::msg)?;
+    let mut machine_config = server.machine_config(identity);
     machine_config.image = image.to_path_buf();
     let provider = LibvirtProvider::new(machine_config).map_err(anyhow::Error::msg)?;
     match provider.inspect(world_id) {

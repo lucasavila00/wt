@@ -120,6 +120,7 @@ pub(super) fn run_kvm_build<R: Runner>(
     let runner = context.runner;
     let input = context.input;
     let server = context.server;
+    let identity = wt_guest::wt_identity().map_err(anyhow::Error::msg)?;
     let paths = BuildPaths {
         dir: build_dir.to_path_buf(),
         disk: build_dir.join("disk.qcow2"),
@@ -167,6 +168,7 @@ pub(super) fn run_kvm_build<R: Runner>(
         &environment,
         recipe::BuildEnvironment {
             kind: IMAGE_KIND,
+            identity,
             tmux_config_sha256: &sha_bytes(TMUX_CONFIG),
             byobu_color_sha256: &sha_bytes(BYOBU_COLOR),
             access_sha256: &sha_bytes(CONFIGURE_ACCESS),
@@ -283,9 +285,7 @@ pub(super) fn run_kvm_build<R: Runner>(
     validate_result_metadata(&marker_metadata)?;
     let expected = format!(
         "kind={}\nstatus=ready\nwt_uid={}\nwt_gid={}\n",
-        IMAGE_KIND,
-        wt_guest::GUEST_UID,
-        wt_guest::GUEST_GID,
+        IMAGE_KIND, identity.uid, identity.gid,
     );
     if marker != expected {
         bail!(
@@ -299,6 +299,7 @@ pub(super) fn run_kvm_build<R: Runner>(
 }
 
 pub(super) fn finalize_reusable_image(runner: &impl Runner, paths: &BuildPaths) -> Result<()> {
+    let identity = wt_guest::wt_identity().map_err(anyhow::Error::msg)?;
     runner.timed_run(
         cmd!(
             "sudo",
@@ -359,7 +360,7 @@ pub(super) fn finalize_reusable_image(runner: &impl Runner, paths: &BuildPaths) 
         "clear reusable image SSH host keys",
     )?;
     verify_reusable_image_sanitization(runner, paths)?;
-    verify_guest_contract(runner, &paths.disk)?;
+    verify_guest_contract(runner, &paths.disk, identity)?;
     let tmux_sha256 = runner
         .text(
             cmd!(

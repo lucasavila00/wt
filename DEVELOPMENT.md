@@ -50,8 +50,10 @@ From a root shell in a WT checkout:
 scripts/bootstrap-server-user
 ```
 
-Bootstrap reserves `wt:wt` at UID/GID `1001:1001` and refuses existing account,
-numeric-ID, or `/home/wt` ownership conflicts. Reconnect as `wt` before
+Bootstrap reuses an existing `wt` account or creates `wt:wt` with the first
+free regular UID/GID; guest images are built with the same numbers. It refuses
+a mismatched existing account or `/home/wt` ownership and never changes other
+users or groups. Reconnect as `wt` before
 continuing; server installation rejects any other effective identity.
 
 ## Install the server

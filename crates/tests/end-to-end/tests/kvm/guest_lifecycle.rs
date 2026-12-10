@@ -18,21 +18,26 @@ fn guest_lifecycle() {
         harness.initial_disks + 1
     );
 
+    let identity = wt_server::server_identity().unwrap();
     run_guest(
         &harness,
         &name,
-        concat!(
-            "set -eu; ",
-            "test \"$(id -un)\" = wt; ",
-            "test \"$(id -u)\" = 1001; ",
-            "test \"$(id -g)\" = 1001; ",
-            "test \"$(git config --get user.name)\" = 'WT E2E'; ",
-            "test \"$(git config --get user.email)\" = wt@example.invalid; ",
-            "systemctl is-active --quiet wt-observation-relay.service; ",
-            "test ! -e /workspace; ",
-            "command -v git byobu-tmux tmux wtg; ",
-            "test -x /usr/bin/byobu-tmux; ",
-            "test -x /usr/local/libexec/wt-guest-mount-shared-files"
+        &format!(
+            concat!(
+                "set -eu; ",
+                "test \"$(id -un)\" = wt; ",
+                "test \"$(id -u)\" = {uid}; ",
+                "test \"$(id -g)\" = {gid}; ",
+                "test \"$(git config --get user.name)\" = 'WT E2E'; ",
+                "test \"$(git config --get user.email)\" = wt@example.invalid; ",
+                "systemctl is-active --quiet wt-observation-relay.service; ",
+                "test ! -e /workspace; ",
+                "command -v git byobu-tmux tmux wtg; ",
+                "test -x /usr/bin/byobu-tmux; ",
+                "test -x /usr/local/libexec/wt-guest-mount-shared-files"
+            ),
+            uid = identity.uid,
+            gid = identity.gid,
         ),
         "verify golden guest image",
     );
