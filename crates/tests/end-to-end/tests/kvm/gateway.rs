@@ -12,7 +12,7 @@ pub(crate) fn spawn_gateway(temp: &Path) -> Child {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => panic!("remove stale gateway socket: {error}"),
     }
-    let mut gateway = cmd!(env!("CARGO_BIN_EXE_wt-test-agent-tool-gateway"), temp);
+    let mut gateway = cmd!(env!("CARGO_BIN_EXE_wt-test-observation"), temp);
     let log = fs::OpenOptions::new()
         .create(true)
         .append(true)

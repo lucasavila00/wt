@@ -13,7 +13,7 @@ mod lifecycle;
 mod pane;
 #[cfg(test)]
 mod tests;
-pub use gateway::AgentToolGateway;
+pub use gateway::PaneObservationStore;
 
 const INSPECTION_RETRIES: usize = 6;
 const INSPECTION_RETRY_DELAY: Duration = Duration::from_secs(10);
@@ -26,7 +26,7 @@ pub struct Service<W, G> {
     capacity_limit: Resources,
 }
 
-impl<W: WorldWorker, G: AgentToolGateway> Service<W, G> {
+impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
     pub fn new(
         store: Store,
         worker: W,
@@ -433,7 +433,7 @@ impl<W: WorldWorker, G: AgentToolGateway> Service<W, G> {
             .mark_destroying(world_id)
             .map_err(map_store_error)?;
         if let Err(error) = self.gateway.deactivate_world(world_id) {
-            eprintln!("wt-server: deactivate deleted world agent tools: {error}");
+            eprintln!("wt-server: deactivate deleted world pane observations: {error}");
         }
         if let Err(error) = self.worker.destroy(world_id) {
             let message = error.to_string();

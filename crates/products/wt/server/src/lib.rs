@@ -18,14 +18,14 @@ pub use identity::{
     SERVER_UID, SERVER_USER,
 };
 pub use runtime_config::{
-    AgentToolsConfig, GuestConfig, ImageConfig, InstallConfig, ServerConfig, ServerLibvirtConfig,
-    AGENT_TOOL_VSOCK_PORT_ENV, DEFAULT_AGENT_TOOL_VSOCK_PORT, SERVER_CONFIG_PATH,
+    GuestConfig, ImageConfig, InstallConfig, ObservationConfig, ServerConfig, ServerLibvirtConfig,
+    DEFAULT_OBSERVATION_VSOCK_PORT, OBSERVATION_VSOCK_PORT_ENV, SERVER_CONFIG_PATH,
     SSH_AUTHORIZED_KEYS_SHARE_DIR,
 };
 
 use wt_control_protocol::{ApiError, ApiRequest, ApiResponse, ErrorCode, PROTOCOL_VERSION};
 
-pub fn handle_request<W: wt_guest::WorldWorker, G: service::AgentToolGateway>(
+pub fn handle_request<W: wt_guest::WorldWorker, G: service::PaneObservationStore>(
     service: &service::Service<W, G>,
     owner: &str,
     request: ApiRequest,
@@ -33,7 +33,7 @@ pub fn handle_request<W: wt_guest::WorldWorker, G: service::AgentToolGateway>(
     handle_request_with_progress(service, owner, request, false, &mut std::io::sink())
 }
 
-pub fn handle_request_with_progress<W: wt_guest::WorldWorker, G: service::AgentToolGateway>(
+pub fn handle_request_with_progress<W: wt_guest::WorldWorker, G: service::PaneObservationStore>(
     service: &service::Service<W, G>,
     owner: &str,
     request: ApiRequest,

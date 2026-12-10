@@ -34,7 +34,7 @@ fn run(mut args: Vec<OsString>) -> Result<()> {
         Some("relay") => {
             args.remove(1);
             args[0] = "wtg relay".into();
-            wt_agent_tool_gateway::relay_command::run_from(args)
+            wt_observation::relay_command::run_from(args)
         }
         Some("pane") => run_pane(&args[2..]),
         Some(other) => bail!("unknown guest command {other:?}; run `wtg help` for usage"),
@@ -57,10 +57,10 @@ fn run_pane(args: &[OsString]) -> Result<()> {
 }
 
 fn focus_pane(tmux_session: &str, pane_id: &str) -> Result<String> {
-    if !wt_agent_tool_gateway::valid_byobu_tmux_session(tmux_session) {
+    if !wt_observation::valid_byobu_tmux_session(tmux_session) {
         bail!("invalid Byobu tmux session: {tmux_session}");
     }
-    if !wt_agent_tool_gateway::valid_byobu_pane_id(pane_id) {
+    if !wt_observation::valid_byobu_pane_id(pane_id) {
         bail!("invalid Byobu pane ID: {pane_id}");
     }
 

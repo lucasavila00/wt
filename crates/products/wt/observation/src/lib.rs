@@ -1,25 +1,25 @@
-extern crate self as wt_agent_tool_gateway;
+extern crate self as wt_observation;
 
-mod gateway;
 mod protocol;
-#[path = "bin/relay.rs"]
+#[path = "relay.rs"]
 pub mod relay_command;
+mod store;
 mod stream;
 mod vsock;
 
-pub use gateway::{Gateway, PaneObservationSnapshot};
 pub use protocol::{
     valid_byobu_pane_id, valid_byobu_tmux_session, validate_pane_observations, ClientOperation,
     ClientRequest, ControlRequest, ControlResponse, PaneObservation, TransportRequest,
     TransportResponse, PROTOCOL_VERSION,
 };
+pub use store::{Gateway, PaneObservationSnapshot};
 pub use stream::{read_json_line, write_json_line, DuplexStream};
 pub use vsock::{VsockListener, VsockStream};
 
 pub const VSOCK_PORT: u32 = 18017;
-pub const VSOCK_PORT_ENV: &str = "WT_AGENT_TOOL_VSOCK_PORT";
-pub const CONTROL_SOCKET: &str = "/run/wt-agent-tool-gateway/control.sock";
-pub const RELAY_SOCKET: &str = "/run/wt-agent-tool-gateway/gateway.sock";
+pub const VSOCK_PORT_ENV: &str = "WT_OBSERVATION_VSOCK_PORT";
+pub const CONTROL_SOCKET: &str = "/run/wt-observation/control.sock";
+pub const RELAY_SOCKET: &str = "/run/wt-observation/gateway.sock";
 
 pub fn resolve_vsock_port(explicit: Option<u32>) -> anyhow::Result<u32> {
     match explicit {
@@ -33,9 +33,9 @@ where
     R: Fn(u32) -> anyhow::Result<Option<wt_world::WorldId>> + Send + 'static,
 {
     let listener = VsockListener::bind(u32::MAX, validate_vsock_port(port)?)
-        .map_err(|error| anyhow::anyhow!("bind gateway vsock: {error}"))?;
+        .map_err(|error| anyhow::anyhow!("bind observation vsock: {error}"))?;
     std::thread::Builder::new()
-        .name("wt-agent-tool-gateway".to_owned())
+        .name("wt-observation".to_owned())
         .spawn(move || loop {
             match listener.accept() {
                 Ok((stream, cid)) => {
@@ -43,26 +43,26 @@ where
                         Ok(Some(world_id)) => world_id,
                         Ok(None) => {
                             eprintln!(
-                                "wt-server: agent tool request: no active WT world uses vsock CID {cid}"
+                                "wt-server: pane observation request: no active WT world uses vsock CID {cid}"
                             );
                             continue;
                         }
                         Err(error) => {
-                            eprintln!("wt-server: resolve agent tool peer: {error:#}");
+                            eprintln!("wt-server: resolve observation peer: {error:#}");
                             continue;
                         }
                     };
                     let gateway = gateway.clone();
                     std::thread::spawn(move || {
                         if let Err(error) = gateway.handle_transport(stream, world_id) {
-                            eprintln!("wt-server: agent tool request: {error:#}");
+                            eprintln!("wt-server: pane observation request: {error:#}");
                         }
                     });
                 }
-                Err(error) => eprintln!("wt-server: accept agent tool request: {error}"),
+                Err(error) => eprintln!("wt-server: accept pane observation request: {error}"),
             }
         })
-        .map_err(|error| anyhow::anyhow!("start agent tool gateway: {error}"))?;
+        .map_err(|error| anyhow::anyhow!("start pane observation store: {error}"))?;
     Ok(())
 }
 
@@ -81,7 +81,7 @@ pub fn vsock_port_from_env() -> anyhow::Result<Option<u32>> {
 
 fn validate_vsock_port(port: u32) -> anyhow::Result<u32> {
     if port == 0 || port == u32::MAX {
-        anyhow::bail!("agent tool vsock port must be a concrete nonzero port");
+        anyhow::bail!("observation vsock port must be a concrete nonzero port");
     }
     Ok(port)
 }
@@ -100,7 +100,7 @@ impl ControlClient {
 
     pub fn request(&self, request: &ControlRequest) -> anyhow::Result<ControlResponse> {
         let mut stream = std::os::unix::net::UnixStream::connect(&self.socket)
-            .map_err(|error| anyhow::anyhow!("connect to agent tool gateway: {error}"))?;
+            .map_err(|error| anyhow::anyhow!("connect to observation control socket: {error}"))?;
         write_json_line(&mut stream, request)?;
         read_json_line(&mut stream)
     }

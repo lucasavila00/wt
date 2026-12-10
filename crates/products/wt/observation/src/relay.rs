@@ -6,13 +6,13 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
-use wt_agent_tool_gateway::{
+use wt_control_protocol::{
+    PaneCell, PaneColor, PaneFrame, MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS,
+};
+use wt_observation::{
     read_json_line, resolve_vsock_port, valid_byobu_pane_id, valid_byobu_tmux_session,
     validate_pane_observations, write_json_line, ClientOperation, PaneObservation,
     TransportRequest, TransportResponse, VsockStream,
-};
-use wt_control_protocol::{
-    PaneCell, PaneColor, PaneFrame, MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS,
 };
 
 const OBSERVER_INTERVAL: Duration = Duration::from_secs(2);
@@ -32,20 +32,12 @@ struct PaneTarget {
 }
 
 #[derive(Debug, Parser)]
-#[command(name = "wt-agent-tool-gateway-relay")]
+#[command(name = "wtg relay")]
 struct Cli {
     #[arg(long)]
     gateway_unix: Option<PathBuf>,
     #[arg(long)]
     vsock_port: Option<u32>,
-}
-
-#[allow(dead_code)]
-fn main() {
-    if let Err(error) = run_from(std::env::args_os()) {
-        eprintln!("wt-agent-tool-gateway-relay: {error:#}");
-        std::process::exit(1);
-    }
 }
 
 pub fn run_from(
@@ -90,16 +82,16 @@ fn observe_panes(gateway_unix: Option<PathBuf>, vsock_port: u32) {
                             last_sent = Instant::now();
                         }
                         Ok(response) => eprintln!(
-                            "wt-agent-tool-gateway-relay: pane observation transport failed: {}",
+                            "wtg relay: pane observation transport failed: {}",
                             response.error.unwrap_or_else(|| "unknown error".into())
                         ),
-                        Err(error) => eprintln!(
-                            "wt-agent-tool-gateway-relay: pane observation transport failed: {error:#}"
-                        ),
+                        Err(error) => {
+                            eprintln!("wtg relay: pane observation transport failed: {error:#}")
+                        }
                     }
                 }
             }
-            Err(error) => eprintln!("wt-agent-tool-gateway-relay: read panes: {error:#}"),
+            Err(error) => eprintln!("wtg relay: read panes: {error:#}"),
         }
         std::thread::sleep(jittered_observer_interval());
     }
@@ -274,7 +266,7 @@ fn send_transport(
     operation: ClientOperation,
 ) -> Result<TransportResponse> {
     let request = TransportRequest {
-        protocol_version: wt_agent_tool_gateway::PROTOCOL_VERSION,
+        protocol_version: wt_observation::PROTOCOL_VERSION,
         operation,
     };
     if let Some(path) = gateway_unix {

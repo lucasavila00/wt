@@ -24,10 +24,10 @@ pub const GUEST_IDENTITY: GuestIdentity = WT_IDENTITY.numeric();
 pub const GUEST_SSH_PORT: u16 = 22;
 pub const ACCESS_HELPER: &str = "/usr/local/libexec/wt-guest-access";
 pub const GIT_AUTHOR_HELPER: &str = "/usr/local/libexec/wt-guest-git-author";
-pub const AGENT_TOOLS_HELPER: &str = "/usr/local/libexec/wt-guest-agent-tools";
+pub const OBSERVATION_RELAY_HELPER: &str = "/usr/local/libexec/wt-guest-observation-relay";
 pub const MOUNT_SHARED_FILES_HELPER: &str = "/usr/local/libexec/wt-guest-mount-shared-files";
 
-const AGENT_TOOLS_STAGE: &str = "/tmp/wt-guest-agent-tools-";
+const OBSERVATION_RELAY_STAGE: &str = "/tmp/wt-guest-observation-relay-";
 const GIT_AUTHOR_STAGE: &str = "/tmp/wt-guest-git-author-";
 const CAPTURE_LIMIT: usize = 1024 * 1024;
 
@@ -122,15 +122,15 @@ impl GuestAccess {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct AgentToolsConfig {
+pub struct ObservationConfig {
     pub vsock_port: u32,
 }
 
-impl AgentToolsConfig {
+impl ObservationConfig {
     pub fn validate(&self) -> Result<(), WorkerError> {
         if self.vsock_port == 0 || self.vsock_port == u32::MAX {
             return Err(WorkerError::new(
-                "agent tool vsock port must be concrete and nonzero",
+                "observation vsock port must be concrete and nonzero",
             ));
         }
         Ok(())
@@ -143,7 +143,7 @@ impl AgentToolsConfig {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HostConfig {
-    pub agent_tools: AgentToolsConfig,
+    pub observation: ObservationConfig,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -155,7 +155,7 @@ pub struct ProvisionSpec<'a> {
 
 impl HostConfig {
     pub fn validate(&self) -> Result<(), WorkerError> {
-        self.agent_tools.validate()
+        self.observation.validate()
     }
 
     pub fn provision(
@@ -178,8 +178,8 @@ impl HostConfig {
         )?;
         crate::write_creation_timing(log, "install Git author", phase_started.elapsed())?;
         let phase_started = Instant::now();
-        self.install_agent_tools(transport, deadline, log)?;
-        crate::write_creation_timing(log, "configure agent tools", phase_started.elapsed())?;
+        self.install_observation(transport, deadline, log)?;
+        crate::write_creation_timing(log, "configure pane observation", phase_started.elapsed())?;
         let phase_started = Instant::now();
         self.mount_shared_files(transport, deadline, log)?;
         crate::write_creation_timing(log, "mount shared files", phase_started.elapsed())
@@ -203,25 +203,32 @@ impl HostConfig {
         )
     }
 
-    fn install_agent_tools(
+    fn install_observation(
         &self,
         transport: &dyn GuestTransport,
         deadline: Instant,
         log: &mut dyn Write,
     ) -> Result<(), WorkerError> {
-        self.agent_tools.validate()?;
-        let path = format!("{AGENT_TOOLS_STAGE}vsock-port");
+        self.observation.validate()?;
+        let path = format!("{OBSERVATION_RELAY_STAGE}vsock-port");
         transport
             .write_file(&wt_libvirt_kvm::WriteFileRequest {
                 path: &path,
-                contents: self.agent_tools.vsock_port_file().as_bytes(),
+                contents: self.observation.vsock_port_file().as_bytes(),
                 owner: "root",
                 group: "root",
                 mode: 0o600,
                 deadline,
             })
             .map_err(WorkerError::from)?;
-        run_helper(transport, AGENT_TOOLS_HELPER, &[], None, deadline, log)
+        run_helper(
+            transport,
+            OBSERVATION_RELAY_HELPER,
+            &[],
+            None,
+            deadline,
+            log,
+        )
     }
 
     fn install_git_author(
@@ -481,12 +488,12 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_agent_tools_vsock_port() {
-        let config = AgentToolsConfig { vsock_port: 0 };
+    fn rejects_invalid_observation_vsock_port() {
+        let config = ObservationConfig { vsock_port: 0 };
         let error = config.validate().unwrap_err();
         assert_eq!(
             error.to_string(),
-            "agent tool vsock port must be concrete and nonzero"
+            "observation vsock port must be concrete and nonzero"
         );
     }
 }

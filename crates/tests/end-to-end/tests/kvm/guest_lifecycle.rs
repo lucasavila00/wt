@@ -28,8 +28,7 @@ fn guest_lifecycle() {
             "test \"$(id -g)\" = 1001; ",
             "test \"$(git config --get user.name)\" = 'WT E2E'; ",
             "test \"$(git config --get user.email)\" = wt@example.invalid; ",
-            "test -S /run/wt-agent-tool-gateway/gateway.sock; ",
-            "systemctl is-active --quiet wt-agent-tool-gateway-relay.service; ",
+            "systemctl is-active --quiet wt-observation-relay.service; ",
             "test ! -e /workspace; ",
             "command -v git byobu-tmux tmux wtg; ",
             "test -x /usr/bin/byobu-tmux; ",
@@ -101,7 +100,7 @@ test "$(tmux display-message -p -t wt-host '#{pane_id}')" = "$pane_id""#,
     run_guest(
         &harness,
         &name,
-        "set -eu; test -S /run/wt-agent-tool-gateway/gateway.sock; systemctl is-active --quiet wt-agent-tool-gateway-relay.service",
+        "set -eu; systemctl is-active --quiet wt-observation-relay.service",
         "verify guest persistence after restart",
     );
 
@@ -109,7 +108,7 @@ test "$(tmux display-message -p -t wt-host '#{pane_id}')" = "$pane_id""#,
     run_guest(
         &harness,
         &name,
-        "set -eu; test -S /run/wt-agent-tool-gateway/gateway.sock; systemctl is-active --quiet wt-agent-tool-gateway-relay.service",
+        "set -eu; systemctl is-active --quiet wt-observation-relay.service",
         "verify gateway reconnection",
     );
 

@@ -3,8 +3,8 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 use wt_libvirt_kvm::{MachineConfig, SharedMounts};
 
-pub const DEFAULT_AGENT_TOOL_VSOCK_PORT: u32 = wt_agent_tool_gateway::VSOCK_PORT;
-pub const AGENT_TOOL_VSOCK_PORT_ENV: &str = wt_agent_tool_gateway::VSOCK_PORT_ENV;
+pub const DEFAULT_OBSERVATION_VSOCK_PORT: u32 = wt_observation::VSOCK_PORT;
+pub const OBSERVATION_VSOCK_PORT_ENV: &str = wt_observation::VSOCK_PORT_ENV;
 
 pub const SERVER_CONFIG_PATH: &str = "/etc/wt/server.toml";
 pub const SSH_AUTHORIZED_KEYS_SHARE_DIR: &str = "/home/wt/.ssh/.wt-authorized-keys";
@@ -17,20 +17,20 @@ pub struct ServerConfig {
     pub test_server: bool,
     pub image: ImageConfig,
     pub libvirt: ServerLibvirtConfig,
-    pub agent_tools: AgentToolsConfig,
+    pub observation: ObservationConfig,
     pub guest: GuestConfig,
     pub install: InstallConfig,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
-pub struct AgentToolsConfig {
-    #[serde(default = "default_agent_tools_vsock_port")]
+pub struct ObservationConfig {
+    #[serde(default = "default_observation_vsock_port")]
     pub vsock_port: u32,
 }
 
-fn default_agent_tools_vsock_port() -> u32 {
-    DEFAULT_AGENT_TOOL_VSOCK_PORT
+fn default_observation_vsock_port() -> u32 {
+    DEFAULT_OBSERVATION_VSOCK_PORT
 }
 
 /// Golden image path used by the server at runtime.
@@ -78,9 +78,9 @@ impl ServerConfig {
         let mut config: Self = toml::from_str(&contents)
             .map_err(|error| format!("parse config {}: {error}", path.display()))?;
         if let Some(port) =
-            wt_agent_tool_gateway::vsock_port_from_env().map_err(|error| error.to_string())?
+            wt_observation::vsock_port_from_env().map_err(|error| error.to_string())?
         {
-            config.agent_tools.vsock_port = port;
+            config.observation.vsock_port = port;
         }
         config.validate()?;
         Ok(config)
@@ -146,7 +146,7 @@ impl ServerConfig {
         if self.libvirt.network.trim().is_empty() {
             return Err("libvirt.network must not be empty".to_owned());
         }
-        self.validate_agent_tools()?;
+        self.validate_observation()?;
         if self.guest.boot_timeout_seconds == 0 || self.guest.readiness_timeout_seconds == 0 {
             return Err("guest timeout values must be greater than zero".to_owned());
         }
@@ -166,8 +166,8 @@ impl ServerConfig {
 
     pub fn host_config(&self) -> wt_guest::HostConfig {
         wt_guest::HostConfig {
-            agent_tools: wt_guest::AgentToolsConfig {
-                vsock_port: self.agent_tools.vsock_port,
+            observation: wt_guest::ObservationConfig {
+                vsock_port: self.observation.vsock_port,
             },
         }
     }
@@ -178,9 +178,9 @@ impl ServerConfig {
         }
     }
 
-    fn validate_agent_tools(&self) -> Result<(), String> {
-        if self.agent_tools.vsock_port == 0 || self.agent_tools.vsock_port == u32::MAX {
-            return Err("agent_tools.vsock_port must be a concrete nonzero port".to_owned());
+    fn validate_observation(&self) -> Result<(), String> {
+        if self.observation.vsock_port == 0 || self.observation.vsock_port == u32::MAX {
+            return Err("observation.vsock_port must be a concrete nonzero port".to_owned());
         }
         Ok(())
     }
@@ -201,7 +201,7 @@ path = "/var/lib/wt/images/host.qcow2"
 network = "default"
 worlds_dir = "/var/lib/libvirt/images/wt"
 
-[agent_tools]
+[observation]
 
 [guest]
 boot_timeout_seconds = 300
@@ -221,7 +221,10 @@ binary_dir = "/usr/local/bin"
     #[test]
     fn complete_config_is_valid() {
         let (config, machine) = parse(VALID).unwrap();
-        assert_eq!(config.agent_tools.vsock_port, DEFAULT_AGENT_TOOL_VSOCK_PORT);
+        assert_eq!(
+            config.observation.vsock_port,
+            DEFAULT_OBSERVATION_VSOCK_PORT
+        );
         assert_eq!(machine.image, Path::new("/var/lib/wt/images/host.qcow2"));
         assert_eq!(machine.network, "default");
         assert_eq!(
@@ -281,7 +284,7 @@ binary_dir = "/usr/local/bin"
             "readiness_timeout_seconds = 900\nfallback = true"
         ))
         .is_err());
-        assert!(parse(&VALID.replace("[agent_tools]", "[agent_tools]\nunknown = true")).is_err());
+        assert!(parse(&VALID.replace("[observation]", "[observation]\nunknown = true")).is_err());
     }
 
     #[test]
@@ -295,7 +298,7 @@ binary_dir = "/usr/local/bin"
             "readiness_timeout_seconds = 0"
         ))
         .is_err());
-        assert!(parse(&VALID.replace("[agent_tools]", "[agent_tools]\nvsock_port = 0")).is_err());
+        assert!(parse(&VALID.replace("[observation]", "[observation]\nvsock_port = 0")).is_err());
         assert!(parse(&VALID.replace(
             "path = \"/var/lib/wt/images/host.qcow2\"",
             "path = \"/var/lib/wt/images/host.qcow2\"\nsource_url = \"https://example.com/img\""

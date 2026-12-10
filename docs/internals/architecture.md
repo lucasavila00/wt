@@ -24,8 +24,7 @@ creation progress events.
 
 | Scope | Crates |
 |-------|--------|
-| WT | `wt-client`, `wt-control-protocol`, `wt-server`, `wt-guest`, `wt-server-installer` |
-| Agent tool gateway | `wt-agent-tool-gateway` |
+| WT | `wt-client`, `wt-control-protocol`, `wt-server`, `wt-guest`, `wt-observation`, `wt-server-installer` |
 | Shared | `wt-libvirt-kvm`, `wt-workload-registry`, `wt-installer-support`, `wt-world` |
 | Tests | `wt-end-to-end-tests` |
 
@@ -38,7 +37,7 @@ handling shared by WT installers.
 
 `wt-guest` owns guest lifecycle and the fixed guest identity. Its server-side
 runtime calls image-installed helpers for SSH access, Git author transfer,
-agent tooling, and virtiofs SSH authorized-keys mounts.
+pane-observation relay install, and virtiofs SSH authorized-keys mounts.
 
 The guest relay polls Byobu panes in the guest `wt-host` session, then
 sends each pane's bounded rendered terminal frame, screen fingerprint, freshness,

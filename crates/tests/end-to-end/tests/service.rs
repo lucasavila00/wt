@@ -224,7 +224,7 @@ fn failed_create_is_preserved_until_delete() {
 }
 
 #[test]
-fn delete_deactivates_agent_tools_and_destroys_the_world() {
+fn delete_deactivates_pane_observations_and_destroys_the_world() {
     let temp = TempDir::new().unwrap();
     let store = Store::open(&temp.path().join("worlds.db")).unwrap();
     let worker = Worker::default();

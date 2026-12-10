@@ -3,13 +3,13 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
-use wt_agent_tool_gateway::Gateway;
 use wt_libvirt_kvm::LibvirtProvider;
+use wt_observation::Gateway;
 use wt_server::ServerConfig;
 
 fn main() {
     if let Err(error) = run() {
-        eprintln!("wt-test-agent-tool-gateway: {error:#}");
+        eprintln!("wt-test-observation: {error:#}");
         std::process::exit(1);
     }
 }
@@ -24,7 +24,7 @@ fn run() -> Result<()> {
     let provider = LibvirtProvider::new(config.machine_config()).map_err(anyhow::Error::msg)?;
     let gateway = Gateway::open();
     serve_control(gateway.clone(), &temp.join("gateway-control.sock"))?;
-    wt_agent_tool_gateway::start_vsock(gateway, config.agent_tools.vsock_port, move |cid| {
+    wt_observation::start_vsock(gateway, config.observation.vsock_port, move |cid| {
         provider
             .world_id_for_vsock_cid(cid)
             .map_err(anyhow::Error::msg)
@@ -45,11 +45,11 @@ fn serve_control(gateway: Gateway, path: &Path) -> Result<()> {
                     let gateway = gateway.clone();
                     std::thread::spawn(move || {
                         if let Err(error) = gateway.handle_control(stream) {
-                            eprintln!("wt-test-agent-tool-gateway: control request: {error:#}");
+                            eprintln!("wt-test-observation: control request: {error:#}");
                         }
                     });
                 }
-                Err(error) => eprintln!("wt-test-agent-tool-gateway: accept control: {error}"),
+                Err(error) => eprintln!("wt-test-observation: accept control: {error}"),
             }
         }
     });

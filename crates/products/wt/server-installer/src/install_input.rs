@@ -1,8 +1,8 @@
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use wt_server::{
-    AgentToolsConfig, GuestConfig, ImageConfig, InstallConfig, ServerConfig, ServerLibvirtConfig,
-    DEFAULT_AGENT_TOOL_VSOCK_PORT,
+    GuestConfig, ImageConfig, InstallConfig, ObservationConfig, ServerConfig, ServerLibvirtConfig,
+    DEFAULT_OBSERVATION_VSOCK_PORT,
 };
 
 /// Install input for `wt-server-installer --config`.
@@ -16,7 +16,7 @@ pub(crate) struct InstallInput {
     pub capacity: wt_workload_registry::CapacityConfig,
     pub image: InstallImageConfig,
     pub libvirt: ServerLibvirtConfig,
-    pub agent_tools: AgentToolsInstallConfig,
+    pub observation: ObservationInstallConfig,
     pub guest: GuestConfig,
     pub install: InstallConfig,
 }
@@ -34,13 +34,13 @@ pub(crate) struct InstallImageConfig {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct AgentToolsInstallConfig {
-    #[serde(default = "default_agent_tools_vsock_port")]
+pub(crate) struct ObservationInstallConfig {
+    #[serde(default = "default_observation_vsock_port")]
     pub vsock_port: u32,
 }
 
-fn default_agent_tools_vsock_port() -> u32 {
-    DEFAULT_AGENT_TOOL_VSOCK_PORT
+fn default_observation_vsock_port() -> u32 {
+    DEFAULT_OBSERVATION_VSOCK_PORT
 }
 
 impl InstallInput {
@@ -90,8 +90,8 @@ impl InstallInput {
                 path: self.image.path.clone(),
             },
             libvirt: self.libvirt.clone(),
-            agent_tools: AgentToolsConfig {
-                vsock_port: self.agent_tools.vsock_port,
+            observation: ObservationConfig {
+                vsock_port: self.observation.vsock_port,
             },
             guest: self.guest.clone(),
             install: self.install.clone(),
@@ -146,7 +146,7 @@ build_disk_gib = 32
 network = "default"
 worlds_dir = "/var/lib/libvirt/images/wt"
 
-[agent_tools]
+[observation]
 vsock_port = 18017
 
 [guest]

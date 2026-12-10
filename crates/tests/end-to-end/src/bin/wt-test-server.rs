@@ -7,7 +7,7 @@ use wt_control_protocol::{ApiError, ApiRequest, ApiResponse, ErrorCode};
 use wt_libvirt_kvm::LibvirtProvider;
 use wt_server::config::StateConfig;
 use wt_server::operations::Operations;
-use wt_server::service::{AgentToolGateway, Service};
+use wt_server::service::{PaneObservationStore, Service};
 use wt_server::ServerConfig;
 use wt_workload_registry::Store;
 
@@ -58,10 +58,10 @@ fn run_api(config_path: &Path, capacity_path: &Path) -> Result<()> {
         host_config,
     )
     .map_err(anyhow::Error::msg)?;
-    let gateway_socket = std::env::var_os("WT_AGENT_TOOL_TEST_CONTROL_SOCKET")
+    let gateway_socket = std::env::var_os("WT_OBSERVATION_TEST_CONTROL_SOCKET")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(wt_agent_tool_gateway::CONTROL_SOCKET));
-    let gateway = TestGatewayClient(wt_agent_tool_gateway::ControlClient::new(gateway_socket));
+        .unwrap_or_else(|| PathBuf::from(wt_observation::CONTROL_SOCKET));
+    let gateway = TestGatewayClient(wt_observation::ControlClient::new(gateway_socket));
     let service =
         Service::with_capacity_limit(store, worker, gateway, Operations::default(), capacity);
     let response = match serde_json::from_reader::<_, ApiRequest>(std::io::stdin().lock()) {
@@ -82,34 +82,31 @@ fn run_api(config_path: &Path, capacity_path: &Path) -> Result<()> {
     Ok(())
 }
 
-struct TestGatewayClient(wt_agent_tool_gateway::ControlClient);
+struct TestGatewayClient(wt_observation::ControlClient);
 
-impl AgentToolGateway for TestGatewayClient {
+impl PaneObservationStore for TestGatewayClient {
     fn pane_observations(
         &self,
         _world_id: wt_control_protocol::WorldId,
-    ) -> Result<Vec<wt_agent_tool_gateway::PaneObservationSnapshot>, String> {
+    ) -> Result<Vec<wt_observation::PaneObservationSnapshot>, String> {
         Err("the external test gateway does not expose pane observations".to_owned())
     }
 
     fn activate_world(&self, world_id: wt_control_protocol::WorldId) -> Result<(), String> {
-        self.pane_lifetime_request(wt_agent_tool_gateway::ControlRequest::ActivateWorld {
+        self.pane_lifetime_request(wt_observation::ControlRequest::ActivateWorld {
             world_id: world_id.to_string(),
         })
     }
 
     fn deactivate_world(&self, world_id: wt_control_protocol::WorldId) -> Result<(), String> {
-        self.pane_lifetime_request(wt_agent_tool_gateway::ControlRequest::DeactivateWorld {
+        self.pane_lifetime_request(wt_observation::ControlRequest::DeactivateWorld {
             world_id: world_id.to_string(),
         })
     }
 }
 
 impl TestGatewayClient {
-    fn pane_lifetime_request(
-        &self,
-        request: wt_agent_tool_gateway::ControlRequest,
-    ) -> Result<(), String> {
+    fn pane_lifetime_request(&self, request: wt_observation::ControlRequest) -> Result<(), String> {
         let response = self
             .0
             .request(&request)
