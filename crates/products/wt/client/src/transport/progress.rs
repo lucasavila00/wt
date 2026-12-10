@@ -231,7 +231,7 @@ mod tests {
         )
         .unwrap_err();
 
-        assert!(error.body().contains("expected 23"));
+        assert!(error.body().contains("expected 24"));
     }
 
     #[test]

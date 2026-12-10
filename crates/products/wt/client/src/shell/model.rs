@@ -132,7 +132,7 @@ impl ShellModel {
         self.world_menu.as_ref()
     }
 
-    pub(super) fn reconcile_worlds(&mut self, mut worlds: Vec<ShellWorld>) {
+    pub(super) fn reconcile_worlds(&mut self, worlds: Vec<ShellWorld>) {
         let active_identity = self
             .worlds
             .get(self.active)

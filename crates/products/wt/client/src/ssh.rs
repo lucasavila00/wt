@@ -265,7 +265,7 @@ mod tests {
             &client_config,
             &[ContextWorld {
                 context: "local".into(),
-                    disk_usage_bytes: None,
+                disk_usage_bytes: None,
                 world,
             }],
         )
@@ -279,7 +279,7 @@ mod tests {
             &client_config,
             &[ContextWorld {
                 context: "local".into(),
-                    disk_usage_bytes: None,
+                disk_usage_bytes: None,
                 world: replacement_world,
             }],
         )
@@ -322,7 +322,7 @@ mod tests {
             &local_config(),
             &[ContextWorld {
                 context: "local".into(),
-                    disk_usage_bytes: None,
+                disk_usage_bytes: None,
                 world,
             }],
         )
@@ -362,7 +362,7 @@ mod tests {
             &local_config(),
             &[ContextWorld {
                 context: "local".into(),
-                    disk_usage_bytes: None,
+                disk_usage_bytes: None,
                 world,
             }],
         )
@@ -461,7 +461,7 @@ mod tests {
             &local_config(),
             &[ContextWorld {
                 context: "local".into(),
-                    disk_usage_bytes: None,
+                disk_usage_bytes: None,
                 world,
             }],
         )
