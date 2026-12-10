@@ -29,20 +29,10 @@ pub(super) fn domain_xml(
         "  <memoryBacking>\n    <source type='memfd'/>\n    <access mode='shared'/>\n  </memoryBacking>\n".to_owned()
     };
     let shared_mounts = config.shared_mounts.as_ref().map_or_else(String::new, |mounts| {
-        let sessions_path = mounts
-            .sessions_root
-            .join(spec.world_id.to_string())
-            .to_string_lossy()
-            .into_owned();
-        let auth_path = mounts.auth.to_string_lossy();
         let ssh_authorized_keys_path = mounts.ssh_authorized_keys.to_string_lossy();
-        let sessions = quick_xml::escape::escape(&sessions_path);
-        let auth = quick_xml::escape::escape(auth_path.as_ref());
         let ssh_authorized_keys = quick_xml::escape::escape(ssh_authorized_keys_path.as_ref());
         format!(
-            "    <filesystem type='mount' accessmode='passthrough'>\n      <driver type='virtiofs'/>\n      <source dir='{sessions}'/>\n      <target dir='{}'/>\n    </filesystem>\n    <filesystem type='mount' accessmode='passthrough'>\n      <driver type='virtiofs'/>\n      <source dir='{auth}'/>\n      <target dir='{}'/>\n    </filesystem>\n    <filesystem type='mount' accessmode='passthrough'>\n      <driver type='virtiofs'/>\n      <source dir='{ssh_authorized_keys}'/>\n      <target dir='{}'/>\n    </filesystem>\n",
-            crate::CODEX_SESSIONS_TAG,
-            crate::CODEX_AUTH_TAG,
+            "    <filesystem type='mount' accessmode='passthrough'>\n      <driver type='virtiofs'/>\n      <source dir='{ssh_authorized_keys}'/>\n      <target dir='{}'/>\n    </filesystem>\n",
             crate::SSH_AUTHORIZED_KEYS_TAG,
         )
     });
@@ -131,19 +121,17 @@ mod tests {
     }
 
     #[test]
-    fn domain_without_codex_has_no_virtiofs_support() {
-        insta::assert_snapshot!("domain_xml_without_codex", test_domain_xml(None));
+    fn domain_without_shared_mounts_has_no_virtiofs_support() {
+        insta::assert_snapshot!("domain_xml_without_shared_mounts", test_domain_xml(None));
     }
 
     #[test]
-    fn domain_with_codex_mounts_has_virtiofs_support() {
+    fn domain_with_shared_mounts_has_virtiofs_support() {
         let xml = test_domain_xml(Some(SharedMounts {
-            sessions_root: PathBuf::from("/home/wt/.codex/sessions & rollouts"),
-            auth: PathBuf::from("/home/wt/.codex/.wt-auth"),
-            ssh_authorized_keys: PathBuf::from("/home/wt/.ssh/.wt-authorized-keys"),
+            ssh_authorized_keys: PathBuf::from("/home/wt/.ssh/.wt-authorized-keys & keys"),
         }));
-        assert_eq!(xml.matches("accessmode='passthrough'").count(), 3);
+        assert_eq!(xml.matches("accessmode='passthrough'").count(), 1);
         assert!(!xml.contains("<idmap"));
-        insta::assert_snapshot!("domain_xml_with_codex_mounts", xml);
+        insta::assert_snapshot!("domain_xml_with_shared_mounts", xml);
     }
 }

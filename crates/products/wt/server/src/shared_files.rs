@@ -1,4 +1,4 @@
-use crate::{CodexPaths, SERVER_GID, SERVER_UID};
+use crate::{SERVER_GID, SERVER_UID};
 use anyhow::{bail, Context, Result};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -10,29 +10,17 @@ use std::time::Duration;
 const SSH_AUTHORIZED_KEYS: &str = "/home/wt/.ssh/authorized_keys";
 const SSH_AUTHORIZED_KEYS_SHARE: &str = "/home/wt/.ssh/.wt-authorized-keys";
 
-pub fn publish_and_watch(codex: CodexPaths) -> Result<()> {
-    let publications = [
-        Publication {
-            label: "Codex authentication",
-            source: PathBuf::from(codex.auth),
-            share: PathBuf::from(codex.auth_share),
-            destination: PathBuf::from(codex.auth_share).join("auth.json"),
-            nonempty: false,
-            validate_ssh_keys: false,
-            normalize_source_mode: true,
-            source_version: Mutex::new(None),
-        },
-        Publication {
-            label: "SSH authorized keys",
-            source: PathBuf::from(SSH_AUTHORIZED_KEYS),
-            share: PathBuf::from(SSH_AUTHORIZED_KEYS_SHARE),
-            destination: PathBuf::from(SSH_AUTHORIZED_KEYS_SHARE).join("authorized_keys"),
-            nonempty: true,
-            validate_ssh_keys: true,
-            normalize_source_mode: false,
-            source_version: Mutex::new(None),
-        },
-    ];
+pub fn publish_and_watch() -> Result<()> {
+    let publications = [Publication {
+        label: "SSH authorized keys",
+        source: PathBuf::from(SSH_AUTHORIZED_KEYS),
+        share: PathBuf::from(SSH_AUTHORIZED_KEYS_SHARE),
+        destination: PathBuf::from(SSH_AUTHORIZED_KEYS_SHARE).join("authorized_keys"),
+        nonempty: true,
+        validate_ssh_keys: true,
+        normalize_source_mode: false,
+        source_version: Mutex::new(None),
+    }];
     for publication in &publications {
         publication.publish()?;
     }

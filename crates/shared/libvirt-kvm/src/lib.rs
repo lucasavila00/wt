@@ -13,8 +13,8 @@ macro_rules! cmd {
 }
 
 pub use config::{
-    MachineConfig, SharedMounts, CODEX_AUTH_TAG, CODEX_SESSIONS_TAG, GUEST_ARCHITECTURE,
-    GUEST_MACHINE, LIBVIRT_URI, SSH_AUTHORIZED_KEYS_TAG,
+    MachineConfig, SharedMounts, GUEST_ARCHITECTURE, GUEST_MACHINE, LIBVIRT_URI,
+    SSH_AUTHORIZED_KEYS_TAG,
 };
 pub use provider::*;
 pub use transport::*;

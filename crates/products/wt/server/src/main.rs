@@ -68,9 +68,8 @@ fn reject_remote_test_server(test_server: bool, open_ssh: bool) -> Result<()> {
 fn run_server() -> Result<()> {
     wt_server::validate_process_identity().map_err(anyhow::Error::msg)?;
     let server_config = ServerConfig::load().map_err(anyhow::Error::msg)?;
-    let codex_paths = server_config.codex_paths();
-    wt_server::validate_shared_roots(codex_paths).map_err(anyhow::Error::msg)?;
-    wt_server::shared_files::publish_and_watch(codex_paths)?;
+    wt_server::validate_shared_roots().map_err(anyhow::Error::msg)?;
+    wt_server::shared_files::publish_and_watch()?;
     let owner = wt_server::SERVER_USER.to_owned();
     eprintln!(
         "wt-server starting: {}",
