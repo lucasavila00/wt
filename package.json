@@ -7,8 +7,7 @@
     "npm": "11.17.0"
   },
   "workspaces": [
-    "api",
-    "crates/products/agent-tools/tools/typescript"
+    "api"
   ],
   "scripts": {
     "check:typescript": "npm run check --workspaces",

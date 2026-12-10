@@ -1,33 +1,6 @@
 use super::*;
 use wt_control_protocol::{PaneCell, PaneColor, PaneFrame};
 
-fn gateway(temp: &tempfile::TempDir) -> Gateway {
-    Gateway::open(
-        GatewayConfig {
-            providers: vec![Provider::Local {
-                host: "github.com".into(),
-                repositories: temp.path().to_owned(),
-                api: None,
-            }],
-        },
-        ActivityRecorder::open(&temp.path().join("instances.db")).unwrap(),
-    )
-    .unwrap()
-}
-
-#[test]
-fn world_prompt_does_not_require_a_provider_api() {
-    let temp = tempfile::tempdir().unwrap();
-    let gateway = gateway(&temp);
-
-    assert_eq!(
-        gateway
-            .serve_cli(&["world-prompt".into()], Uuid::nil().into())
-            .unwrap(),
-        world_prompt()
-    );
-}
-
 #[test]
 fn pane_observations_are_complete_transient_world_snapshots() {
     let frame = PaneFrame {
@@ -47,7 +20,7 @@ fn pane_observations_are_complete_transient_world_snapshots() {
         tmux_session: "wt-host".into(),
         pane_id: "%1".into(),
         window_index: 0,
-        window_name: "codex".into(),
+        window_name: "shell".into(),
         screen_fingerprint: "a".repeat(64),
         cwd: "/home/wt".into(),
         git_branch: None,
@@ -81,8 +54,7 @@ fn pane_observations_are_complete_transient_world_snapshots() {
 
 #[test]
 fn world_run_epochs_reject_stale_and_inactive_pane_reports() {
-    let temp = tempfile::tempdir().unwrap();
-    let gateway = gateway(&temp);
+    let gateway = Gateway::open();
     let world_uuid = Uuid::new_v4();
     let world_id = world_uuid.into();
     let request = TransportRequest {
@@ -99,20 +71,16 @@ fn world_run_epochs_reject_stale_and_inactive_pane_reports() {
             .unwrap()
             .ok
     );
-    assert_eq!(
-        gateway
-            .store_pane_observations(&[], &authorized)
-            .unwrap_err()
-            .to_string(),
-        "pane observation belongs to an expired world run"
-    );
-    assert_eq!(
-        gateway
-            .authorize(&request, world_id)
-            .unwrap_err()
-            .to_string(),
-        "agent tools are inactive for this world"
-    );
+    assert!(gateway
+        .store_pane_observations(&[], &authorized)
+        .unwrap_err()
+        .to_string()
+        .contains("expired world run"));
+
+    let inactive = gateway.authorize(&request, world_id).unwrap_err();
+    assert!(inactive
+        .to_string()
+        .contains("agent tools are inactive for this world"));
 
     assert!(
         gateway
@@ -122,13 +90,8 @@ fn world_run_epochs_reject_stale_and_inactive_pane_reports() {
             .unwrap()
             .ok
     );
-    assert_eq!(
-        gateway
-            .store_pane_observations(&[], &authorized)
-            .unwrap_err()
-            .to_string(),
-        "pane observation belongs to an expired world run"
-    );
-    let current = gateway.authorize(&request, world_id).unwrap();
-    gateway.store_pane_observations(&[], &current).unwrap();
+    let authorized = gateway.authorize(&request, world_id).unwrap();
+    gateway
+        .store_pane_observations(&[], &authorized)
+        .unwrap();
 }

@@ -2,16 +2,14 @@ use anyhow::{bail, Context, Result};
 use clap::Parser;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 use wt_agent_tool_gateway::{
-    copy_bidirectional, read_json_line, resolve_vsock_port, valid_byobu_pane_id,
-    valid_byobu_tmux_session, validate_pane_observations, write_json_line, ClientOperation,
-    ClientRequest, PaneObservation, TransportRequest, TransportResponse, VsockStream, RELAY_SOCKET,
+    read_json_line, resolve_vsock_port, valid_byobu_pane_id, valid_byobu_tmux_session,
+    validate_pane_observations, write_json_line, ClientOperation, PaneObservation, TransportRequest,
+    TransportResponse, VsockStream,
 };
 use wt_control_protocol::{
     PaneCell, PaneColor, PaneFrame, MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS,
@@ -36,8 +34,6 @@ struct PaneTarget {
 #[derive(Debug, Parser)]
 #[command(name = "wt-agent-tool-gateway-relay")]
 struct Cli {
-    #[arg(long, default_value = RELAY_SOCKET)]
-    socket: PathBuf,
     #[arg(long)]
     gateway_unix: Option<PathBuf>,
     #[arg(long)]
@@ -57,68 +53,7 @@ pub fn run_from(
 ) -> Result<()> {
     let cli = Cli::parse_from(args);
     let vsock_port = resolve_vsock_port(cli.vsock_port)?;
-    std::thread::spawn({
-        let gateway_unix = cli.gateway_unix.clone();
-        move || observe_panes(gateway_unix, vsock_port)
-    });
-    if let Some(parent) = cli.socket.parent() {
-        fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
-    }
-    match fs::remove_file(&cli.socket) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => {
-            return Err(error).with_context(|| format!("remove stale {}", cli.socket.display()))
-        }
-    }
-    let listener = UnixListener::bind(&cli.socket)
-        .with_context(|| format!("bind {}", cli.socket.display()))?;
-    fs::set_permissions(&cli.socket, fs::Permissions::from_mode(0o666))
-        .with_context(|| format!("set permissions on {}", cli.socket.display()))?;
-    for stream in listener.incoming() {
-        match stream {
-            Ok(stream) => {
-                let gateway_unix = cli.gateway_unix.clone();
-                std::thread::spawn(move || {
-                    if let Err(error) = handle(stream, gateway_unix, vsock_port) {
-                        eprintln!("wt-agent-tool-gateway-relay: request: {error:#}");
-                    }
-                });
-            }
-            Err(error) => eprintln!("wt-agent-tool-gateway-relay: accept: {error}"),
-        }
-    }
-    Ok(())
-}
-
-fn handle(mut client: UnixStream, gateway_unix: Option<PathBuf>, vsock_port: u32) -> Result<()> {
-    let request: ClientRequest = read_json_line(&mut client)?;
-    if matches!(request.operation, ClientOperation::PaneObservations { .. }) {
-        bail!("pane observations are relay-internal");
-    }
-    let streams_git = matches!(&request.operation, ClientOperation::Git { .. });
-    let request = TransportRequest {
-        protocol_version: request.protocol_version,
-        operation: request.operation,
-    };
-    if let Some(path) = gateway_unix {
-        let mut gateway = UnixStream::connect(&path)
-            .with_context(|| format!("connect to gateway {}", path.display()))?;
-        write_json_line(&mut gateway, &request)?;
-        let response: TransportResponse = read_json_line(&mut gateway)?;
-        write_json_line(&mut client, &response)?;
-        if response.ok && streams_git {
-            copy_bidirectional(client, gateway)?;
-        }
-    } else {
-        let mut gateway = VsockStream::connect(2, vsock_port).context("connect to host gateway")?;
-        write_json_line(&mut gateway, &request)?;
-        let response: TransportResponse = read_json_line(&mut gateway)?;
-        write_json_line(&mut client, &response)?;
-        if response.ok && streams_git {
-            copy_bidirectional(client, gateway)?;
-        }
-    }
+    observe_panes(cli.gateway_unix, vsock_port);
     Ok(())
 }
 
@@ -330,9 +265,6 @@ fn pane_color(color: vt100::Color) -> PaneColor {
 }
 
 fn screen_fingerprint(captured: &[u8]) -> String {
-    // `-J` turns terminal-width wrapping back into logical lines. The remaining
-    // trailing blank rows are viewport padding, so they must not mark a paused
-    // Codex pane as active when its playback PTY changes size.
     format!("{:x}", Sha256::digest(captured.trim_ascii_end()))
 }
 

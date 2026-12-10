@@ -17,7 +17,6 @@ wt-control-protocol = { workspace = true }
 wt-libvirt-kvm = { workspace = true }
 wt-workload-registry = { workspace = true }
 wt-world = { workspace = true }
-wt-tools = { workspace = true }
 anyhow = { workspace = true }
 clap = { workspace = true }
 nix = { workspace = true }

@@ -1,7 +1,6 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::path::Path;
-use std::path::PathBuf;
 use std::time::Duration;
 use wt_control_protocol::{ApiError, ApiRequest, ApiResponse, ErrorCode};
 use wt_libvirt_kvm::LibvirtProvider;
@@ -96,7 +95,7 @@ fn run_server() -> Result<()> {
     )
     .map_err(anyhow::Error::msg)?;
     let worker = guest_worker;
-    let gateway = open_gateway(&server_config, &state.database_path())?;
+    let gateway = open_gateway()?;
     wt_agent_tool_gateway::start_vsock(
         gateway.clone(),
         server_config.agent_tools.vsock_port,
@@ -121,43 +120,8 @@ fn run_server() -> Result<()> {
     })
 }
 
-fn open_gateway(
-    config: &ServerConfig,
-    database_path: &Path,
-) -> Result<wt_agent_tool_gateway::Gateway> {
-    let credentials = std::env::var_os("CREDENTIALS_DIRECTORY")
-        .map(PathBuf::from)
-        .context("CREDENTIALS_DIRECTORY is not set")?;
-    let providers = [
-        (
-            wt_tools::ProviderKind::GitHub,
-            "github",
-            config.agent_tools.github.as_ref(),
-        ),
-        (
-            wt_tools::ProviderKind::GitLab,
-            "gitlab",
-            config.agent_tools.gitlab.as_ref(),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(kind, name, provider)| provider.map(|provider| (kind, name, provider)))
-    .map(
-        |(kind, name, provider)| wt_agent_tool_gateway::Provider::Ssh {
-            kind,
-            host: provider.host.clone(),
-            user: "git".to_owned(),
-            port: None,
-            api_token_file: credentials.join(format!("{name}-api-token")),
-            private_key_file: credentials.join(format!("{name}-ssh-private-key")),
-        },
-    )
-    .collect();
-    let activity = wt_agent_tool_gateway::ActivityRecorder::open(database_path)?;
-    wt_agent_tool_gateway::Gateway::open(
-        wt_agent_tool_gateway::GatewayConfig { providers },
-        activity,
-    )
+fn open_gateway() -> Result<wt_agent_tool_gateway::Gateway> {
+    Ok(wt_agent_tool_gateway::Gateway::open())
 }
 
 struct DaemonContext {
