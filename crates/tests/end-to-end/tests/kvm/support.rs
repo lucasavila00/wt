@@ -9,12 +9,12 @@ use std::process::{Child, Stdio};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tempfile::TempDir;
-use wt_agent_tool_gateway::VSOCK_PORT_ENV;
 use wt_control_protocol::{
     ApiProgress, ApiRequest, ApiResponse, CreateWorld, Operation, Outcome, Response, World,
     WorldId, WorldName,
 };
 use wt_end_to_end_tests::cmd;
+use wt_observation::VSOCK_PORT_ENV;
 use wt_server::ServerConfig;
 use wt_workload_registry::{CapacityConfig, Resources};
 
@@ -76,7 +76,7 @@ impl KvmHarness {
         };
         require_test_server(&config, Path::new("KVM runtime config"))
             .unwrap_or_else(|error| panic!("refusing to construct KVM test harness: {error}"));
-        assert_eq!(config.agent_tools.vsock_port, vsock_port);
+        assert_eq!(config.observation.vsock_port, vsock_port);
         let installed_image = config.image.path.clone();
         let images = timings.run("prepare isolated golden images", || {
             isolated_test_images(&workspace, &installed_image, &binary_dir)
@@ -350,7 +350,7 @@ pub(crate) fn call_api_result(
     )
     .env("HOME", home)
     .env(
-        "WT_AGENT_TOOL_TEST_CONTROL_SOCKET",
+        "WT_OBSERVATION_TEST_CONTROL_SOCKET",
         home.join("gateway-control.sock"),
     )
     .stdin(Stdio::piped())

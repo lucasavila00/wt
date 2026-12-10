@@ -49,7 +49,7 @@ install -m 0644 /var/tmp/wt-tmux.conf /usr/local/share/wt-tmux.conf
 install -m 0755 /var/tmp/wt-guest-access /usr/local/libexec/wt-guest-access
 install -m 0755 /var/tmp/wt-guest-git-author \
     /usr/local/libexec/wt-guest-git-author
-install -m 0755 /var/tmp/wt-guest-agent-tools /usr/local/libexec/wt-guest-agent-tools
+install -m 0755 /var/tmp/wt-guest-observation-relay /usr/local/libexec/wt-guest-observation-relay
 install -m 0755 /var/tmp/wt-guest-mount-shared-files \
     /usr/local/libexec/wt-guest-mount-shared-files
 printf '%s  %s\n' "$TMUX_CONFIG_SHA256" \
@@ -58,8 +58,8 @@ printf '%s  %s\n' "$ACCESS_SHA256" \
     /usr/local/libexec/wt-guest-access | sha256sum --check --strict
 printf '%s  %s\n' "$GIT_AUTHOR_SHA256" \
     /usr/local/libexec/wt-guest-git-author | sha256sum --check --strict
-printf '%s  %s\n' "$AGENT_TOOLS_SHA256" \
-    /usr/local/libexec/wt-guest-agent-tools | sha256sum --check --strict
+printf '%s  %s\n' "$OBSERVATION_RELAY_SHA256" \
+    /usr/local/libexec/wt-guest-observation-relay | sha256sum --check --strict
 printf '%s  %s\n' "$MOUNT_SHARED_FILES_SHA256" \
     /usr/local/libexec/wt-guest-mount-shared-files | sha256sum --check --strict
 

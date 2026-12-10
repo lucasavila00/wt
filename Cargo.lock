@@ -3200,25 +3200,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
-name = "wt-agent-tool-gateway"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "clap",
- "getrandom 0.3.4",
- "insta",
- "serde",
- "serde_json",
- "sha2",
- "socket2",
- "tempfile",
- "uuid",
- "vt100",
- "wt-control-protocol",
- "wt-world",
-]
-
-[[package]]
 name = "wt-client"
 version = "0.0.0"
 dependencies = [
@@ -3239,8 +3220,8 @@ dependencies = [
  "toml",
  "uuid",
  "vt100",
- "wt-agent-tool-gateway",
  "wt-control-protocol",
+ "wt-observation",
 ]
 
 [[package]]
@@ -3268,11 +3249,11 @@ dependencies = [
  "toml",
  "uuid",
  "vt100",
- "wt-agent-tool-gateway",
  "wt-client",
  "wt-control-protocol",
  "wt-guest",
  "wt-libvirt-kvm",
+ "wt-observation",
  "wt-server",
  "wt-workload-registry",
 ]
@@ -3322,6 +3303,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "wt-observation"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "getrandom 0.3.4",
+ "insta",
+ "serde",
+ "serde_json",
+ "sha2",
+ "socket2",
+ "tempfile",
+ "uuid",
+ "vt100",
+ "wt-control-protocol",
+ "wt-world",
+]
+
+[[package]]
 name = "wt-repository-checks"
 version = "0.0.0"
 dependencies = [
@@ -3345,10 +3345,10 @@ dependencies = [
  "thiserror 2.0.21",
  "toml",
  "uuid",
- "wt-agent-tool-gateway",
  "wt-control-protocol",
  "wt-guest",
  "wt-libvirt-kvm",
+ "wt-observation",
  "wt-workload-registry",
  "wt-world",
 ]

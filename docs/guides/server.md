@@ -8,7 +8,7 @@ cp examples/server-config/wt-server.development.toml ./server.toml
 scripts/install-server --config ./server.toml
 ```
 
-The installer prepares libvirt, capacity state, the agent tool gateway, and a
+The installer prepares libvirt, capacity state, pane observation, and a
 verified guest golden image. Every image contains Git, OpenSSH, QEMU
 guest support, Byobu (with a recent tmux backend), and WT's guest helpers.
 Language toolchains and other development packages are not baked in; install

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-08-26
+- Home: `crates/products/wt/observation` (`wt-observation`)
 
 ## Context
 
@@ -11,8 +12,9 @@ Byobu pane, so it cannot supply independent previews of every observed pane.
 
 ## Decision
 
-The guest relay observes panes in the guest `wt-host` session and sends
-bounded normalized frames through its authenticated server connection. Each
+The guest relay in `wt-observation` observes panes in the guest `wt-host`
+session and sends bounded normalized frames through its authenticated server
+connection. Each
 observation identifies `(world, tmux session, pane ID)` and includes freshness,
 screen fingerprint, current directory, optional Git branch, and a `PaneRender`
 containing styled terminal cells and the Byobu window index and name.

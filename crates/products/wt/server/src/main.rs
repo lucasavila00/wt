@@ -96,9 +96,9 @@ fn run_server() -> Result<()> {
     .map_err(anyhow::Error::msg)?;
     let worker = guest_worker;
     let gateway = open_gateway()?;
-    wt_agent_tool_gateway::start_vsock(
+    wt_observation::start_vsock(
         gateway.clone(),
-        server_config.agent_tools.vsock_port,
+        server_config.observation.vsock_port,
         move |cid| {
             world_resolver
                 .world_id_for_vsock_cid(cid)
@@ -120,15 +120,15 @@ fn run_server() -> Result<()> {
     })
 }
 
-fn open_gateway() -> Result<wt_agent_tool_gateway::Gateway> {
-    Ok(wt_agent_tool_gateway::Gateway::open())
+fn open_gateway() -> Result<wt_observation::Gateway> {
+    Ok(wt_observation::Gateway::open())
 }
 
 struct DaemonContext {
     state: StateConfig,
     operations: Operations,
     worker: wt_guest::host::Worker<LibvirtProvider>,
-    gateway: wt_agent_tool_gateway::Gateway,
+    gateway: wt_observation::Gateway,
     owner: String,
     capacity_limit: wt_workload_registry::Resources,
     test_server: bool,

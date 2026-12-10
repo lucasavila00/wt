@@ -9,7 +9,7 @@
 
 It uses libvirt/KVM and the QEMU guest agent and does not know world access
 policy. `wt-guest::host` composes a machine with the golden-image contract,
-login preparation, SSH proof, Git author, and agent tooling.
+login preparation, SSH proof, Git author, and pane-observation relay install.
 
 `wt-server` owns the world lifecycle and registry metadata. It never persists
 provider-specific identifiers: libvirt derives those internally from the world

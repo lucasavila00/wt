@@ -3,8 +3,8 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use tempfile::TempDir;
-use wt_agent_tool_gateway::VSOCK_PORT;
 use wt_end_to_end_tests::cmd;
+use wt_observation::VSOCK_PORT;
 
 pub(crate) fn unique_vsock_port() -> u32 {
     loop {
@@ -51,8 +51,8 @@ pub(crate) fn isolated_test_images(
             "/usr/local/libexec/wt-guest-prepare",
         ),
         (
-            workspace.join("assets/world/shared/install-agent-tools.sh"),
-            "/usr/local/libexec/wt-guest-agent-tools",
+            workspace.join("assets/world/shared/install-observation-relay.sh"),
+            "/usr/local/libexec/wt-guest-observation-relay",
         ),
         (binary_dir.join("wtg"), "/usr/local/bin/wtg"),
     ];

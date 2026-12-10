@@ -1,8 +1,8 @@
-use super::{map_store_error, AgentToolGateway, Service};
+use super::{map_store_error, PaneObservationStore, Service};
 use wt_control_protocol::{ApiError, ErrorCode, Response, WorldId, WorldStatus};
 use wt_guest::WorldWorker;
 
-impl<W: WorldWorker, G: AgentToolGateway> Service<W, G> {
+impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
     pub(super) fn stop(&self, owner: &str, world_id: WorldId) -> Result<Response, ApiError> {
         let stored = self
             .store

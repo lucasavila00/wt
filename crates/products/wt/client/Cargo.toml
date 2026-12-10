@@ -8,7 +8,7 @@ description = "Local wt workstation CLI (binary name: wt)"
 
 [features]
 default = []
-guest = ["dep:wt-agent-tool-gateway"]
+guest = ["dep:wt-observation"]
 
 [[bin]]
 name = "wt"
@@ -21,7 +21,7 @@ required-features = ["guest"]
 
 [dependencies]
 wt-control-protocol = { workspace = true }
-wt-agent-tool-gateway = { workspace = true, optional = true }
+wt-observation = { workspace = true, optional = true }
 anyhow = { workspace = true }
 clap = { workspace = true }
 crossterm = { workspace = true }

@@ -6,7 +6,7 @@ members = [
     "crates/products/wt/server",
     "crates/products/wt/guest",
     "crates/products/wt/server-installer",
-    "crates/products/agent-tools/gateway",
+    "crates/products/wt/observation",
     "crates/shared/libvirt-kvm",
     "crates/shared/workload-registry",
     "crates/shared/installer-support",
@@ -25,7 +25,7 @@ publish = false
 debug = 0
 
 [workspace.dependencies]
-wt-agent-tool-gateway = { path = "crates/products/agent-tools/gateway" }
+wt-observation = { path = "crates/products/wt/observation" }
 wt-client = { path = "crates/products/wt/client" }
 wt-control-protocol = { path = "crates/products/wt/control-protocol" }
 wt-installer-support = { path = "crates/shared/installer-support" }

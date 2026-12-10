@@ -122,8 +122,8 @@ mod tests {
                 network: "default".to_owned(),
                 worlds_dir: "/var/lib/libvirt/images/wt".into(),
             },
-            agent_tools: wt_server::AgentToolsConfig {
-                vsock_port: wt_server::DEFAULT_AGENT_TOOL_VSOCK_PORT,
+            observation: wt_server::ObservationConfig {
+                vsock_port: wt_server::DEFAULT_OBSERVATION_VSOCK_PORT,
             },
             guest: wt_server::GuestConfig {
                 boot_timeout_seconds: 300,

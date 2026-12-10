@@ -5,10 +5,10 @@
 
 ## Context
 
-A WT server ran `wt-server` and `wt-agent-tool-gateway` as separate
-long-lived services. It also installed systemd path and oneshot units to publish
-SSH authorized-key changes. The control plane and file watching still had
-separate operational lifecycles.
+A WT server ran `wt-server` and a standalone pane-observation host process as
+separate long-lived services. It also installed systemd path and oneshot units
+to publish SSH authorized-key changes. The control plane and file watching still
+had separate operational lifecycles.
 
 These processes were installed, upgraded, restarted, diagnosed, and ordered as
 one WT system. Their split added service dependencies and several places to look
@@ -20,11 +20,11 @@ server required both persistent services.
 Run one persistent server service, `wts.service`. `wts` owns:
 
 - the client control socket and guest lifecycle;
-- the agent-tool vsock gateway for pane observation;
+- the pane-observation vsock endpoint;
 - watching and atomically publishing shared SSH authorized keys.
 
-Remove `wt-agent-tool-gateway.service` and the path-triggered SSH-key service
-pairs. The server starts each responsibility during startup, reports its
+Remove the standalone host observation service and the path-triggered SSH-key
+service pairs. The server starts each responsibility during startup, reports its
 readiness as part of server readiness, and stops all of them during one orderly
 shutdown. A failure that prevents a required responsibility from running fails
 the server instead of leaving a partially available installation.

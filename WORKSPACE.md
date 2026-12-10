@@ -6,7 +6,7 @@ consumers from at least two products.
 ```text
 crates/products/wt/{client,control-protocol,server,guest}
 crates/products/wt/server-installer
-crates/products/agent-tools/gateway
+crates/products/wt/observation
 crates/shared/{libvirt-kvm,workload-registry,installer-support,world}
 crates/tests/end-to-end
 ```

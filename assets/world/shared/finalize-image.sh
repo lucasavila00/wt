@@ -28,8 +28,8 @@ printf '%s  %s\n' "$ACCESS_SHA256" \
     /usr/local/libexec/wt-guest-access | sha256sum --check --strict
 printf '%s  %s\n' "$GIT_AUTHOR_SHA256" \
     /usr/local/libexec/wt-guest-git-author | sha256sum --check --strict
-printf '%s  %s\n' "$AGENT_TOOLS_SHA256" \
-    /usr/local/libexec/wt-guest-agent-tools | sha256sum --check --strict
+printf '%s  %s\n' "$OBSERVATION_RELAY_SHA256" \
+    /usr/local/libexec/wt-guest-observation-relay | sha256sum --check --strict
 printf '%s  %s\n' "$MOUNT_SHARED_FILES_SHA256" \
     /usr/local/libexec/wt-guest-mount-shared-files | sha256sum --check --strict
 
@@ -41,7 +41,7 @@ rm -f /etc/netplan/50-cloud-init.yaml /var/log/cloud-init.log \
     /var/tmp/wt-*.sh /var/tmp/wt-image-build.env /var/tmp/wt-tmux \
     /var/tmp/wt-guest-shell /var/tmp/wt-tmux.conf /var/tmp/wt-byobu-color \
     /var/tmp/wt-guest-access /var/tmp/wt-guest-git-author \
-    /var/tmp/wt-guest-agent-tools \
+    /var/tmp/wt-guest-observation-relay \
     /var/tmp/wt-guest-mount-shared-files \
     /var/tmp/wtg \
     /var/lib/wt-tmux

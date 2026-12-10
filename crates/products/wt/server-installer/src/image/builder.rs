@@ -36,8 +36,8 @@ const CONFIGURE_ACCESS: &[u8] =
     include_bytes!("../../../../../../assets/world/shared/configure-access.sh");
 const CONFIGURE_GIT_AUTHOR: &[u8] =
     include_bytes!("../../../../../../assets/world/shared/configure-git-author.sh");
-const INSTALL_AGENT_TOOLS: &[u8] =
-    include_bytes!("../../../../../../assets/world/shared/install-agent-tools.sh");
+const INSTALL_OBSERVATION_RELAY: &[u8] =
+    include_bytes!("../../../../../../assets/world/shared/install-observation-relay.sh");
 const MOUNT_SHARED_FILES: &[u8] =
     include_bytes!("../../../../../../assets/world/shared/mount-shared-files.sh");
 const NETWORK_CONFIG: &[u8] = b"network:\n  version: 2\n  ethernets:\n    primary:\n      match:\n        name: \"en*\"\n      dhcp4: true\n      dhcp-identifier: mac\n";
@@ -137,7 +137,7 @@ pub(super) fn run_kvm_build<R: Runner>(
     let byobu_color = build_dir.join("byobu-color");
     let configure_access = build_dir.join("configure-access.sh");
     let configure_git_author = build_dir.join("configure-git-author.sh");
-    let install_agent_tools = build_dir.join("install-agent-tools.sh");
+    let install_observation = build_dir.join("install-observation-relay.sh");
     let mount_shared_files = build_dir.join("mount-shared-files.sh");
 
     runner.timed_run(
@@ -172,7 +172,7 @@ pub(super) fn run_kvm_build<R: Runner>(
             byobu_color_sha256: &sha_bytes(BYOBU_COLOR),
             access_sha256: &sha_bytes(CONFIGURE_ACCESS),
             git_author_sha256: &sha_bytes(CONFIGURE_GIT_AUTHOR),
-            agent_tools_sha256: &sha_bytes(INSTALL_AGENT_TOOLS),
+            observation_relay_sha256: &sha_bytes(INSTALL_OBSERVATION_RELAY),
             mount_shared_files_sha256: &sha_bytes(MOUNT_SHARED_FILES),
         }
         .render(),
@@ -187,8 +187,8 @@ pub(super) fn run_kvm_build<R: Runner>(
     fs::write(&configure_access, CONFIGURE_ACCESS).context("write shared guest access setup")?;
     fs::write(&configure_git_author, CONFIGURE_GIT_AUTHOR)
         .context("write shared guest Git author setup")?;
-    fs::write(&install_agent_tools, INSTALL_AGENT_TOOLS)
-        .context("write shared agent tool setup")?;
+    fs::write(&install_observation, INSTALL_OBSERVATION_RELAY)
+        .context("write shared observation relay setup")?;
     fs::write(&mount_shared_files, MOUNT_SHARED_FILES).context("write shared-file mount setup")?;
     fs::write(&network_config, NETWORK_CONFIG).context("write image network configuration")?;
 
@@ -215,8 +215,8 @@ pub(super) fn run_kvm_build<R: Runner>(
             "/var/tmp/wt-guest-git-author",
         ),
         (
-            install_agent_tools.as_path(),
-            "/var/tmp/wt-guest-agent-tools",
+            install_observation.as_path(),
+            "/var/tmp/wt-guest-observation-relay",
         ),
         (
             mount_shared_files.as_path(),
