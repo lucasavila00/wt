@@ -5,6 +5,7 @@ use diesel::sqlite::SqliteConnection;
 use wt_world::WorldId;
 
 #[derive(QueryableByName)]
+#[allow(clippy::redundant_field_names)] // diesel QueryableByName expansion
 struct ResourceSum {
     #[diesel(sql_type = diesel::sql_types::BigInt)]
     vcpus: i64,
