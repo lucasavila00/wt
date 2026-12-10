@@ -26,7 +26,6 @@ fn image_manifest_records_structured_package_versions() {
         guest_identity: wt_guest::GUEST_IDENTITY,
         golden_sha256: "golden".to_owned(),
         packages: [("tmux".to_owned(), "3.4-1".to_owned())].into(),
-        development_tools: Default::default(),
     };
 
     let json = serde_json::to_string_pretty(&manifest)
@@ -42,79 +41,7 @@ fn image_manifest_records_structured_package_versions() {
       "golden_sha256": "golden",
       "packages": {
         "tmux": "3.4-1"
-      },
-      "development_tools": {}
-    }
-    "###);
-}
-
-#[test]
-fn development_tools_cache_identity_tracks_its_source_and_policy() {
-    let identity = cache::identity(
-        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        32,
-        "wt:wt:1001:1001:/home/wt",
-        "24.19.0",
-    );
-
-    assert_ne!(
-        identity,
-        cache::identity(
-            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            32,
-            "wt:wt:1001:1001:/home/wt",
-            "24.19.0",
-        )
-    );
-    assert_ne!(
-        identity,
-        cache::identity(
-            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            32,
-            "wt:wt:1002:1002:/home/wt",
-            "24.19.0",
-        )
-    );
-    assert_ne!(
-        identity,
-        cache::identity(
-            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            64,
-            "wt:wt:1001:1001:/home/wt",
-            "24.19.0",
-        )
-    );
-    assert_ne!(
-        identity,
-        cache::identity(
-            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            32,
-            "wt:wt:1001:1001:/home/wt",
-            "24.20.0",
-        )
-    );
-    assert_eq!(identity.len(), 64);
-    assert!(identity.bytes().all(|byte| byte.is_ascii_hexdigit()));
-}
-
-#[test]
-fn development_tools_cache_finalizer_needs_no_final_image_assets() {
-    insta::assert_snapshot!(
-        std::str::from_utf8(builder::FINALIZE_DEVELOPMENT_TOOLS_CACHE).unwrap()
-    );
-}
-
-#[test]
-fn development_tools_cache_manifest_is_structured() {
-    let manifest = cache::DevelopmentToolsCacheManifest {
-        identity: "policy".to_owned(),
-        sha256: "image".to_owned(),
-    };
-
-    insta::assert_snapshot!(serde_json::to_string_pretty(&manifest).unwrap(), @r###"
-    {
-      "identity": "policy",
-      "sha256": "image"
+      }
     }
     "###);
 }
@@ -140,7 +67,6 @@ fn image_publication_rejects_a_mismatched_guest_identity() {
         },
         golden_sha256: "golden".to_owned(),
         packages: Default::default(),
-        development_tools: Default::default(),
     };
 
     let error = stage_publication(&UnusedRunner, &prepared, &destination, &manifest)
@@ -288,38 +214,20 @@ fn progress_output_is_phase_based() {
 }
 
 #[test]
-fn development_tool_install_reports_individual_progress() {
-    let scripts = [
-        builder::DEVELOPMENT_TOOLS_CACHE_BUILD,
-        builder::INSTALL_DEVELOPMENT_TOOLS,
-    ];
-    let script_text = scripts
-        .iter()
-        .map(|script| std::str::from_utf8(script).unwrap())
-        .collect::<Vec<_>>()
-        .join("\n");
-    let phases = script_text
+fn golden_image_build_reports_byobu_terminal_phases() {
+    let phases = std::str::from_utf8(builder::GOLDEN_IMAGE_BUILD)
+        .unwrap()
         .lines()
         .filter_map(|line| line.trim().strip_prefix("phase \"")?.strip_suffix('"'))
-        .filter(|phase| {
-            phase.contains("development")
-                || phase.contains("Go")
-                || phase.contains("Rust")
-                || phase.contains("Node.js")
-                || phase.contains("Python")
-                || phase.contains("Docker")
-        })
         .collect::<Vec<_>>();
 
     insta::assert_snapshot!(phases.join("\n"), @r###"
-    installing cached operating-system and development packages
-    installing cached development tools
-    installing Go
-    installing Rust and Cargo
-    installing Node.js and nvm
-    installing Python and uv
-    configuring Node.js command path
-    configuring Docker for the guest user
-    recording installed development-tool versions
+    installing base packages
+    configuring guest identity and services
+    installing terminal build dependencies
+    installing Byobu and its tmux backend
+    installing guest tools
+    validating installed Byobu terminal stack
+    recipe complete; requesting VM shutdown
     "###);
 }

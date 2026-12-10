@@ -1,4 +1,5 @@
 #!/bin/sh
+# Install Byobu and pin a recent tmux as its only supported backend.
 set -eu
 
 . /var/tmp/wt-image-build.env
@@ -14,6 +15,7 @@ printf '%s  %s\n' "$BYOBU_SHA256" /var/tmp/wt-byobu.deb |
     sha256sum --check --strict
 /bin/sh /var/tmp/wt-install-packages.sh /var/tmp/wt-byobu.deb
 test "$(dpkg-query -W -f='${Version}' byobu)" = "$BYOBU_VERSION"
+test -x /usr/bin/byobu-tmux
 
 curl -fL --retry 10 --retry-all-errors --retry-delay 2 \
     --output /tmp/tmux.tar.gz \

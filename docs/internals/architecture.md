@@ -76,9 +76,9 @@ resizes only that world's existing connection to the full viewport. Opening a
 preview verifies and selects the observed pane through the existing SSH
 control master, then shows that world's shared Byobu session.
 
-The installer builds one development-tools image. It owns current language
-toolchains, build and CLI tools, and Docker/Compose with recorded resolved
-versions. This is not a runtime world setting.
+The installer builds one minimal guest image: OS base, SSH, Byobu with a recent
+tmux backend, and WT guest helpers. Worlds that need language toolchains install
+them locally.
 
 Provisioning is intentionally restart-only. WT does not resume an interrupted
 sequence or repair partial guest state. Remove a failed world and create it

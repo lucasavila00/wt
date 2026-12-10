@@ -18,8 +18,7 @@ wts image rebuild --config PATH
 - Ubuntu, KVM, libvirt, directory, and permission setup.
 - Strict `/etc/wt/server.toml` and `/etc/wt/capacity.toml` materialization and
   drift checks.
-- Guest image build, provenance, and verification.
-- A verified development-tools image cache used only by opted-in golden-image builds.
+- Minimal guest image build, provenance, and verification (Byobu/tmux, SSH, WT helpers).
 - `wts` binary installation.
 - `wts.service` installation and startup under the installing user.
 
