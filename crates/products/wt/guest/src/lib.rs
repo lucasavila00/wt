@@ -32,13 +32,6 @@ fn write_creation_timing(
 }
 
 pub trait WorldWorker: Clone + Send + Sync + 'static {
-    fn exec_world(
-        &self,
-        _world_id: WorldId,
-        _command: &wt_control_protocol::ExecCommand,
-    ) -> Result<wt_control_protocol::ExecOutput, WorkerError> {
-        Err(WorkerError::new("command transport is unavailable"))
-    }
     fn provision(
         &self,
         spec: WorldProvisionSpec<'_>,

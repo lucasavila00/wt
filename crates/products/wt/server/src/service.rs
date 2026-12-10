@@ -9,8 +9,6 @@ use wt_guest::{GuestAccess, WorldInspection, WorldProvisionSpec, WorldWorker};
 use wt_workload_registry::Resources;
 use wt_workload_registry::{NewWorld, Store, StoreError, StoredWorld};
 mod activity;
-mod api;
-mod exec;
 mod gateway;
 mod lifecycle;
 mod pane;
@@ -90,9 +88,6 @@ impl<W: WorldWorker, G: AgentToolGateway> Service<W, G> {
             Operation::StartWorld { world_id } => self.start(owner, world_id),
             Operation::StopWorld { world_id } => self.stop(owner, world_id),
             Operation::DeleteWorld { world_id } => self.delete(owner, world_id),
-            Operation::ExecWorld { world_id, command } => {
-                self.exec_world(owner, world_id, &command)
-            }
             Operation::ListAgentToolReports => self.list_agent_tool_reports(owner),
             Operation::ClearAgentToolReports => self.clear_agent_tool_reports(owner),
             Operation::ListPaneObservations => self.list_pane_observations(owner),

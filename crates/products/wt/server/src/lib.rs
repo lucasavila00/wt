@@ -51,29 +51,6 @@ pub fn handle_request_with_progress<W: wt_guest::WorldWorker, G: service::AgentT
         });
     }
 
-    if let Some(request_id) = request.request_id {
-        if matches!(
-            &request.operation,
-            wt_control_protocol::Operation::ListWorlds
-                | wt_control_protocol::Operation::ExecWorld { .. }
-        ) {
-            return service.execute_api_read(
-                owner,
-                request_id,
-                request.expected_server_id,
-                request.operation,
-            );
-        }
-        return service.execute_api_mutation(
-            owner,
-            request_id,
-            request.request_hash.as_deref(),
-            request.expected_server_id,
-            request.operation,
-            progress,
-        );
-    }
-
     match service.execute_with_progress(owner, request.operation, progress) {
         Ok(response) => ApiResponse::ok(response),
         Err(error) => ApiResponse::error(error),
@@ -104,7 +81,7 @@ mod tests {
         let error = validate_protocol_version(PROTOCOL_VERSION + 1).unwrap_err();
         insta::assert_snapshot!(
             error.message,
-            @"unsupported protocol version 23; expected 22"
+            @"unsupported protocol version 24; expected 23"
         );
     }
 }
