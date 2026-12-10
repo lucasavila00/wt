@@ -11,10 +11,6 @@ install -m 0755 /var/tmp/wt-guest-prepare /usr/local/libexec/wt-guest-prepare
 install -m 0755 /var/tmp/wtg /usr/local/bin/wtg
 install -d -m 0700 -o "$WT_USER" -g "$WT_GROUP" "$WT_HOME/.local/state/wt"
 
-{
-    dpkg-query -W -f='${Package}\t${Version}\n' \
-        ca-certificates git openssh-server byobu tmux qemu-guest-agent
-    dpkg-query -W -f='${Package}\t${Version}\n' \
-        bison build-essential cmake clang curl wget jq yq pkg-config \
-        docker.io docker-compose-v2 shellcheck
-} | sort > /var/lib/wt-image-packages
+dpkg-query -W -f='${Package}\t${Version}\n' \
+    ca-certificates git openssh-server byobu tmux qemu-guest-agent |
+    sort > /var/lib/wt-image-packages

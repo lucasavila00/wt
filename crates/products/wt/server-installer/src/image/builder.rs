@@ -24,20 +24,12 @@ use wt_server::ServerConfig;
 
 const INSTALL_PACKAGES: &[u8] =
     include_bytes!("../../../../../../assets/world/shared/install-packages.sh");
-pub(super) const INSTALL_DEVELOPMENT_TOOLS: &[u8] =
-    include_bytes!("../../../../../../assets/world/shared/install-development-tools.sh");
 const INSTALL_TERMINAL: &[u8] =
     include_bytes!("../../../../../../assets/world/shared/install-terminal.sh");
-const INSTALL_DIFFO: &[u8] =
-    include_bytes!("../../../../../../assets/world/shared/install-diffo.sh");
-pub(super) const DEVELOPMENT_TOOLS_CACHE_BUILD: &[u8] =
-    include_bytes!("../../../../../../assets/world/shared/build-development-tools-cache.sh");
-pub(super) const CACHED_IMAGE_BUILD: &[u8] =
-    include_bytes!("../../../../../../assets/world/shared/build-image-from-cache.sh");
+pub(super) const GOLDEN_IMAGE_BUILD: &[u8] =
+    include_bytes!("../../../../../../assets/world/shared/build-golden-image.sh");
 const FINALIZE_IMAGE: &[u8] =
     include_bytes!("../../../../../../assets/world/shared/finalize-image.sh");
-pub(super) const FINALIZE_DEVELOPMENT_TOOLS_CACHE: &[u8] =
-    include_bytes!("../../../../../../assets/world/shared/finalize-development-tools-cache.sh");
 const TMUX_CONFIG: &[u8] = include_bytes!("../../../../../../assets/world/shared/tmux.conf");
 const BYOBU_COLOR: &[u8] = include_bytes!("../../../../../../assets/world/shared/byobu-color");
 const CONFIGURE_ACCESS: &[u8] =
@@ -63,12 +55,6 @@ pub(super) struct BuildPaths {
     pub(super) disk: PathBuf,
     pub(super) console: PathBuf,
     pub(super) prepared: PathBuf,
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum BuildSource {
-    CloudImage,
-    ReusableImage,
 }
 
 pub(super) struct StagedInput<'a> {
@@ -131,7 +117,6 @@ pub(super) fn run_kvm_build<R: Runner>(
     build_dir: &Path,
     spec: &BuildSpec<'_>,
     extra_inputs: &[StagedInput<'_>],
-    source: BuildSource,
 ) -> Result<BuildPaths> {
     let runner = context.runner;
     let input = context.input;
@@ -145,9 +130,7 @@ pub(super) fn run_kvm_build<R: Runner>(
     let network_config = build_dir.join("network.yaml");
     let environment = build_dir.join("build.env");
     let install_packages = build_dir.join("install-packages.sh");
-    let install_development_tools = build_dir.join("install-development-tools.sh");
     let install_terminal = build_dir.join("install-terminal.sh");
-    let install_diffo = build_dir.join("install-diffo.sh");
     let shared_recipe = build_dir.join("shared-build-image.sh");
     let guest_recipe = build_dir.join("guest-build-image.sh");
     let tmux_config = build_dir.join("tmux.conf");
@@ -157,52 +140,34 @@ pub(super) fn run_kvm_build<R: Runner>(
     let install_agent_tools = build_dir.join("install-agent-tools.sh");
     let mount_shared_files = build_dir.join("mount-shared-files.sh");
 
-    match source {
-        BuildSource::CloudImage => {
-            runner.timed_run(
-                cmd!(
-                    "qemu-img",
-                    "create",
-                    "-q",
-                    "-f",
-                    "qcow2",
-                    &paths.disk,
-                    format!("{}G", input.image.build_disk_gib),
-                ),
-                "create image build disk",
-            )?;
-            runner.timed_run(
-                cmd!(
-                    "sudo",
-                    "virt-resize",
-                    "--expand",
-                    "/dev/sda1",
-                    context.source,
-                    &paths.disk,
-                ),
-                "copy and expand source image",
-            )?;
-        }
-        BuildSource::ReusableImage => {
-            runner.timed_run(
-                cmd!(
-                    "cp",
-                    "--reflink=auto",
-                    "--sparse=always",
-                    "--",
-                    context.source,
-                    &paths.disk
-                ),
-                "clone cached image build disk",
-            )?;
-        }
-    }
+    runner.timed_run(
+        cmd!(
+            "qemu-img",
+            "create",
+            "-q",
+            "-f",
+            "qcow2",
+            &paths.disk,
+            format!("{}G", input.image.build_disk_gib),
+        ),
+        "create image build disk",
+    )?;
+    runner.timed_run(
+        cmd!(
+            "sudo",
+            "virt-resize",
+            "--expand",
+            "/dev/sda1",
+            context.source,
+            &paths.disk,
+        ),
+        "copy and expand source image",
+    )?;
 
     fs::write(
         &environment,
         recipe::BuildEnvironment {
             kind: IMAGE_KIND,
-            node_version: recipe::node_version(),
             tmux_config_sha256: &sha_bytes(TMUX_CONFIG),
             byobu_color_sha256: &sha_bytes(BYOBU_COLOR),
             access_sha256: &sha_bytes(CONFIGURE_ACCESS),
@@ -214,10 +179,7 @@ pub(super) fn run_kvm_build<R: Runner>(
     )
     .context("write image build environment")?;
     fs::write(&install_packages, INSTALL_PACKAGES).context("write package installer")?;
-    fs::write(&install_development_tools, INSTALL_DEVELOPMENT_TOOLS)
-        .context("write development tools installer")?;
     fs::write(&install_terminal, INSTALL_TERMINAL).context("write terminal installer")?;
-    fs::write(&install_diffo, INSTALL_DIFFO).context("write Diffo installer")?;
     fs::write(&shared_recipe, spec.main_recipe).context("write image recipe")?;
     fs::write(&guest_recipe, spec.guest_recipe).context("write guest image recipe")?;
     fs::write(&tmux_config, TMUX_CONFIG).context("write shared tmux configuration")?;
@@ -240,14 +202,9 @@ pub(super) fn run_kvm_build<R: Runner>(
             "/var/tmp/wt-install-packages.sh",
         ),
         (
-            install_development_tools.as_path(),
-            "/var/tmp/wt-install-development-tools.sh",
-        ),
-        (
             install_terminal.as_path(),
             "/var/tmp/wt-install-terminal.sh",
         ),
-        (install_diffo.as_path(), "/var/tmp/wt-install-diffo.sh"),
         (shared_recipe.as_path(), "/var/tmp/wt-image-build.sh"),
         (guest_recipe.as_path(), "/var/tmp/wt-guest-image-build.sh"),
         (tmux_config.as_path(), "/var/tmp/wt-tmux.conf"),
@@ -421,50 +378,6 @@ pub(super) fn finalize_reusable_image(runner: &impl Runner, paths: &BuildPaths) 
         bail!("finalized image recorded an invalid tmux checksum");
     }
     Ok(())
-}
-
-pub(super) fn finalize_development_tools_cache(
-    runner: &impl Runner,
-    paths: &BuildPaths,
-) -> Result<()> {
-    println!("Finalizing cached development tools image for reuse (sysprep and sanitization)...");
-    runner.timed_run(
-        cmd!(
-            "sudo",
-            "virt-sysprep",
-            "-a",
-            &paths.disk,
-            "--operations",
-            "defaults,-user-account"
-        ),
-        "sysprep cached development tools image",
-    )?;
-    let finalizer = paths.dir.join("finalize-development-tools-cache.sh");
-    fs::write(&finalizer, FINALIZE_DEVELOPMENT_TOOLS_CACHE)
-        .context("write development tools cache finalizer")?;
-    runner.timed_run(
-        cmd!(
-            "sudo",
-            "virt-customize",
-            "-a",
-            &paths.disk,
-            "--run",
-            &finalizer
-        ),
-        "finalize cached development tools image",
-    )?;
-    runner.timed_run(
-        cmd!(
-            "sudo",
-            "virt-sysprep",
-            "-a",
-            &paths.disk,
-            "--operations",
-            "ssh-hostkeys"
-        ),
-        "clear cached development tools image SSH host keys",
-    )?;
-    verify_reusable_image_sanitization(runner, paths)
 }
 
 fn verify_reusable_image_sanitization(runner: &impl Runner, paths: &BuildPaths) -> Result<()> {

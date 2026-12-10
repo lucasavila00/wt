@@ -59,7 +59,7 @@ make e2e-tests
 ```
 
 The KVM suite creates worlds through the API and through `wt shell`. It verifies
-the golden image development tools, Byobu, pane observation, stop/start
+the minimal golden image and Byobu stack, pane observation, stop/start
 persistence, gateway restart, vsock peer identity, and cleanup.
 
 Installation, image rebuild, `make clear`, and `make nuke` cannot run

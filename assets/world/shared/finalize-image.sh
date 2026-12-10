@@ -5,6 +5,8 @@ set -eu
 
 install -m 0755 /var/tmp/wt-tmux /usr/bin/tmux
 test "$(/usr/bin/tmux -V)" = "tmux $TMUX_VERSION"
+test -x /usr/bin/byobu-tmux
+test "$(dpkg-query -W -f='${Version}' byobu)" = "$BYOBU_VERSION"
 printf '%s  %s\n' "$GHOSTTY_TERMINFO_SHA256" \
     /usr/share/terminfo/g/ghostty | sha256sum --check --strict
 cmp /usr/share/terminfo/g/ghostty /usr/share/terminfo/x/xterm-ghostty
@@ -22,15 +24,6 @@ printf '%s  %s\n' "$BYOBU_COLOR_SHA256" \
     "$WT_HOME/.byobu/color" | sha256sum --check --strict
 test "$(stat -c '%u:%g %a' "$WT_HOME/.byobu")" = "$WT_UID:$WT_GID 755"
 test "$(stat -c '%u:%g %a' "$WT_HOME/.byobu/color")" = "$WT_UID:$WT_GID 644"
-test -f /var/lib/wt-image-development-tools
-runuser --user "$WT_USER" -- env HOME="$WT_HOME" \
-    PATH="$WT_HOME/.local/bin:$WT_HOME/.cargo/bin:/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin" \
-    bash -o pipefail -c '
-        command -v cargo rustc go python node npm npx corepack uv docker shellcheck
-        . "$HOME/.nvm/nvm.sh"
-        command -v nvm
-        docker compose version >/dev/null
-    '
 printf '%s  %s\n' "$ACCESS_SHA256" \
     /usr/local/libexec/wt-guest-access | sha256sum --check --strict
 printf '%s  %s\n' "$GIT_AUTHOR_SHA256" \

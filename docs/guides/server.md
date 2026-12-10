@@ -10,13 +10,12 @@ scripts/install-server --config ./server.toml
 
 The installer prepares libvirt, capacity state, the agent tool gateway, and a
 verified guest golden image. Every image contains Git, OpenSSH, QEMU
-guest support, Byobu, tmux, Diffo, WT's guest helpers, current Rust/Cargo,
-Go, Python/uv, Node.js/nvm, build tools, CLI utilities including ShellCheck,
-Docker with Compose.
+guest support, Byobu (with a recent tmux backend), and WT's guest helpers.
+Language toolchains and other development packages are not baked in; install
+them inside a world when needed.
 
-Golden-image rebuilds reuse a verified local development-tools cache and refresh
-WT's guest binaries instead of reinstalling language toolchains. Changing the
-tool-layer policy invalidates the cache and fetches current upstream releases.
+Golden-image rebuilds refresh the minimal guest layer and WT binaries from the
+pinned Ubuntu cloud image.
 
 Controllers install and supervise their agent runtimes through `exec_world`.
 Long-running installation jobs and services must use a guest process supervisor;

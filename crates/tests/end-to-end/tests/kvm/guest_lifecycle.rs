@@ -31,10 +31,8 @@ fn guest_lifecycle() {
             "test -S /run/wt-agent-tool-gateway/gateway.sock; ",
             "systemctl is-active --quiet wt-agent-tool-gateway-relay.service; ",
             "test ! -e /workspace; ",
-            ". /home/wt/.nvm/nvm.sh; ",
-            "command -v cargo rustc go python nvm node npm uv docker; ",
-            "docker compose version >/dev/null; ",
-            "command -v git diffo wtg; ",
+            "command -v git byobu-tmux tmux wtg; ",
+            "test -x /usr/bin/byobu-tmux; ",
             "test -x /usr/local/libexec/wt-guest-mount-shared-files"
         ),
         "verify golden guest image",

@@ -84,8 +84,9 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - Current system: Ubuntu 24.04 amd64 servers, local and OpenSSH client contexts, libvirt/KVM, Git access, and SSH access to guests.
 - Guest SSH and OpenSSH transport to `wt-server` are in scope; runtime environment overrides and emulation fallback are not.
 - Keep `wt-server` slim. Host setup belongs in `wt-server-installer`. Real-system tests belong in `wt-end-to-end-tests`.
-- Every golden image includes development tools. KVM E2E reuses the local image
-  cache after its first build; do not restore a separate slim E2E image.
+- Guest golden images are minimal: OS base, SSH, Byobu with a recent tmux
+  backend, and WT guest helpers. Users install language toolchains inside a
+  world when needed. KVM E2E reuses the local image after its first build.
 - Use Rust for typed validation, state, and lifecycle decisions. Whole-flow POSIX
   shell assets are allowed for guest and server installation procedures.
 - Use terminal colors according to their UI meaning: blue for navigation

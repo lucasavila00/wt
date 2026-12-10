@@ -2,16 +2,15 @@
 set -eu
 umask 077
 
-tmux=/usr/bin/tmux
 byobu=/usr/bin/byobu-tmux
 state=${XDG_STATE_HOME:-"$HOME/.local/state"}/wt
 mkdir -p "$state"
 exec 9>"$state/host-shell.lock"
 flock 9
-if ! "$tmux" has-session -t wt-host 2>/dev/null; then
+if ! "$byobu" has-session -t wt-host 2>/dev/null; then
     attempt=1
     while ! "$byobu" -f /usr/local/share/wt-tmux.conf new-session -d -s wt-host /bin/bash; do
-        "$tmux" has-session -t wt-host 2>/dev/null && break
+        "$byobu" has-session -t wt-host 2>/dev/null && break
         if test "$attempt" -ge 3; then
             echo "wt: failed to start the Byobu session after $attempt attempts" >&2
             exit 1
@@ -21,6 +20,6 @@ if ! "$tmux" has-session -t wt-host 2>/dev/null; then
         sleep 1
     done
 fi
-"$tmux" set-option -g remain-on-exit failed
+"$byobu" set-option -g remain-on-exit failed
 flock -u 9
-exec "$tmux" attach-session -t wt-host
+exec "$byobu" attach-session -t wt-host

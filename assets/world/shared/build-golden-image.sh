@@ -16,14 +16,30 @@ phase() {
     echo "WT_IMAGE_PHASE=$*" > /dev/ttyS0
 }
 
+phase "installing base packages"
+/bin/sh /var/tmp/wt-install-packages.sh \
+    openssh-server qemu-guest-agent ca-certificates git curl
+
+phase "configuring guest identity and services"
+systemctl enable --now qemu-guest-agent.service
+systemctl disable --now ssh.service ssh.socket
+if ! getent group "$WT_GROUP" >/dev/null; then
+    groupadd --gid "$WT_GID" "$WT_GROUP"
+fi
+if ! id "$WT_USER" >/dev/null 2>&1; then
+    useradd --uid "$WT_UID" --gid "$WT_GROUP" --create-home \
+        --home-dir "$WT_HOME" --shell /bin/bash "$WT_USER"
+fi
+test "$(id -u "$WT_USER")" = "$WT_UID"
+test "$(id -g "$WT_USER")" = "$WT_GID"
+test "$(getent passwd "$WT_USER" | cut -d: -f6)" = "$WT_HOME"
+
 phase "installing terminal build dependencies"
 /bin/sh /var/tmp/wt-install-packages.sh libevent-dev libncurses-dev
 
-phase "installing terminal tools"
+phase "installing Byobu and its tmux backend"
 /bin/sh /var/tmp/wt-install-terminal.sh
 
-phase "installing Diffo"
-/bin/sh /var/tmp/wt-install-diffo.sh
 install -d -m 0755 /usr/local/share /usr/local/libexec
 printf "WT_USER='%s'\nWT_GROUP='%s'\nWT_UID='%s'\nWT_GID='%s'\nWT_HOME='%s'\n" \
     "$WT_USER" "$WT_GROUP" "$WT_UID" "$WT_GID" "$WT_HOME" \
@@ -50,20 +66,10 @@ printf '%s  %s\n' "$MOUNT_SHARED_FILES_SHA256" \
 phase "installing guest tools"
 /bin/sh /var/tmp/wt-guest-image-build.sh
 
-phase "validating cached development tools"
-test -f /var/lib/wt-image-development-tools
-runuser --user "$WT_USER" -- env HOME="$WT_HOME" \
-    PATH="$WT_HOME/.local/bin:$WT_HOME/.cargo/bin:/usr/local/go/bin:/usr/local/bin:/usr/bin:/bin" \
-    bash -o pipefail -c '
-        . "$HOME/.nvm/nvm.sh"
-        command -v cargo rustc go python node npm npx corepack uv docker shellcheck
-        command -v nvm
-        docker compose version >/dev/null
-    '
-
-phase "validating installed terminal tools"
+phase "validating installed Byobu terminal stack"
 test "$(/usr/bin/tmux -V)" = "tmux $TMUX_VERSION"
 test "$(dpkg-query -W -f='${Version}' byobu)" = "$BYOBU_VERSION"
+test -x /usr/bin/byobu-tmux
 printf '%s  %s\n' "$GHOSTTY_TERMINFO_SHA256" \
     /usr/share/terminfo/g/ghostty | sha256sum --check --strict
 cmp /usr/share/terminfo/g/ghostty /usr/share/terminfo/x/xterm-ghostty
@@ -71,7 +77,11 @@ TERM=ghostty tput colors >/dev/null
 TERM=xterm-ghostty tput colors >/dev/null
 DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y \
     libevent-dev libncurses-dev
+DEBIAN_FRONTEND=noninteractive apt-get purge -y \
+    cloud-init cloud-initramfs-copymods cloud-initramfs-dyn-netconf
+DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y
 apt-get clean
+command -v cloud-init && exit 1
 
 rm -f /var/tmp/wt-*.sh /var/tmp/wt-image-build.env \
     /var/tmp/wt-tmux.conf /var/tmp/wt-byobu-color /var/tmp/wt-guest-*
