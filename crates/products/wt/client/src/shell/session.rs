@@ -251,14 +251,15 @@ impl SessionSet {
             .checked_add(1)
             .expect("shell session token overflow");
         let control_path = self.control_path_for(token);
-        self.sessions.push(WorldSession::start_ssh(
-            token,
-            world,
-            control_path,
-            rows,
-            columns,
-            &self.sender,
-        )?);
+        let session = match &world.ssh_notice {
+            Some(notice) => {
+                WorldSession::closed(token, world, control_path, rows, columns, notice.clone())
+            }
+            None => {
+                WorldSession::start_ssh(token, world, control_path, rows, columns, &self.sender)?
+            }
+        };
+        self.sessions.push(session);
         Ok(())
     }
 
@@ -535,6 +536,25 @@ mod tests {
 
         assert_eq!(sessions.sessions[0].token, 0);
         assert!(sessions.sessions[0].closed_message.is_some());
+    }
+
+    #[test]
+    fn reconciliation_gives_a_blocked_world_a_closed_session() {
+        let (sender, events) = mpsc::sync_channel(OUTPUT_QUEUE);
+        let mut sessions = SessionSet {
+            sessions: Vec::new(),
+            control_dir: tempfile::tempdir().unwrap(),
+            events: Some(events),
+            sender,
+            next_token: 0,
+        };
+        let mut world = ShellWorld::from("blocked");
+        world.ssh_notice = Some("SSH unavailable".into());
+
+        sessions.reconcile(&[world], 4, 20).unwrap();
+
+        assert_eq!(sessions.closed_message(0), Some("SSH unavailable"));
+        assert!(!sessions.is_open(0));
     }
 
     #[test]

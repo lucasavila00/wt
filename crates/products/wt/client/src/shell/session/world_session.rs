@@ -36,6 +36,31 @@ impl WorldSession {
         Self::start(token, world, control_path, command, rows, columns, sender)
     }
 
+    /// A session slot for a world that cannot be opened yet: it keeps
+    /// session and world indices aligned without starting SSH.
+    pub(super) fn closed(
+        token: u64,
+        world: &ShellWorld,
+        control_path: PathBuf,
+        rows: u16,
+        columns: u16,
+        message: String,
+    ) -> Self {
+        Self {
+            token,
+            world: world.clone(),
+            control_path,
+            name: world.name.clone(),
+            parser: vt100::Parser::new(rows, columns, SCROLLBACK_ROWS),
+            writer: None,
+            master: None,
+            child: None,
+            reader: None,
+            clipboard: ClipboardRelay::default(),
+            closed_message: Some(message),
+        }
+    }
+
     pub(super) fn start(
         token: u64,
         world: &ShellWorld,

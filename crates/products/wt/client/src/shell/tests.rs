@@ -68,6 +68,7 @@ fn local_mutation_invalidates_an_older_refresh() {
             capacities: Default::default(),
             failures: Vec::new(),
             ssh_sync_error: None,
+            blocked_worlds: Vec::new(),
         })
         .unwrap();
 

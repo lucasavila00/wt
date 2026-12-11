@@ -24,6 +24,41 @@ pub(super) struct WorldSnapshot {
         std::collections::BTreeMap<String, wt_control_protocol::ResourceCapacity>,
     pub(super) failures: Vec<String>,
     pub(super) ssh_sync_error: Option<String>,
+    /// Qualified names of worlds whose SSH access is not in the last
+    /// successful inventory sync. They are listed but cannot be opened.
+    pub(super) blocked_worlds: Vec<String>,
+}
+
+/// (qualified name, host, port, host keys) for each world with SSH access,
+/// sorted by name. Compared against the last successful sync to decide
+/// whether the managed inventory needs updating.
+type SshAccessList = Vec<(String, String, u16, Vec<String>)>;
+
+fn ssh_access(worlds: &[inventory::ContextWorld]) -> SshAccessList {
+    let mut access: SshAccessList = worlds
+        .iter()
+        .filter(|item| wt_client::ssh::has_alias(item))
+        .map(|item| {
+            let ssh = item.world.ssh.as_ref().expect("filtered SSH access");
+            (
+                item.qualified_name(),
+                ssh.host.clone(),
+                ssh.port,
+                ssh.host_keys.clone(),
+            )
+        })
+        .collect();
+    access.sort();
+    access
+}
+
+/// Worlds in `access` that the last successful sync did not contain.
+fn changed_worlds(access: &SshAccessList, synced: &SshAccessList) -> Vec<String> {
+    access
+        .iter()
+        .filter(|entry| !synced.contains(entry))
+        .map(|entry| entry.0.clone())
+        .collect()
 }
 
 pub(super) struct PaneRefresh {
@@ -53,6 +88,7 @@ impl WorldRefresh {
         let cancelled = Arc::new(AtomicBool::new(false));
         let worker_generation = Arc::clone(&generation);
         let worker_cancelled = Arc::clone(&cancelled);
+        let mut synced: SshAccessList = Vec::new();
         let worker = thread::Builder::new()
             .name("wt-shell-world-refresh".into())
             .spawn(move || loop {
@@ -80,13 +116,19 @@ impl WorldRefresh {
                             .to_owned()
                     })
                     .collect();
-                let ssh_sync_error = if failures.is_empty() {
-                    wt_client::ssh::sync(&config, &report.worlds)
-                        .err()
-                        .map(|error| format!("SSH inventory synchronization failed: {error:#}"))
-                } else {
-                    None
-                };
+                let access = ssh_access(&report.worlds);
+                let mut ssh_sync_error = None;
+                let mut blocked_worlds = Vec::new();
+                if failures.is_empty() && access != synced {
+                    match wt_client::ssh::sync(&config, &report.worlds) {
+                        Ok(_) => synced = access,
+                        Err(error) => {
+                            ssh_sync_error =
+                                Some(format!("SSH inventory synchronization failed: {error:#}"));
+                            blocked_worlds = changed_worlds(&access, &synced);
+                        }
+                    }
+                }
                 match updates_tx.try_send(WorldSnapshot {
                     generation,
                     worlds: report.worlds,
@@ -94,6 +136,7 @@ impl WorldRefresh {
                     capacities: report.capacity_by_context,
                     failures,
                     ssh_sync_error,
+                    blocked_worlds,
                 }) {
                     Ok(()) | Err(TrySendError::Full(_)) => {}
                     Err(TrySendError::Disconnected(_)) => break,
@@ -178,6 +221,64 @@ pub(super) fn take_current_snapshot(
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+    use uuid::Uuid;
+    use wt_control_protocol::{SshAccess, World, WorldName, WorldStatus};
+
+    fn world(name: &str, host: &str, port: u16, host_key: &str) -> inventory::ContextWorld {
+        inventory::ContextWorld {
+            context: "local".into(),
+            disk_usage_bytes: None,
+            created_by: None,
+            world: World {
+                world_id: Uuid::new_v4().into(),
+                name: WorldName::parse(name).unwrap(),
+                owner: "lucas".into(),
+                status: WorldStatus::Running,
+                vcpus: 2,
+                memory_mib: 4096,
+                disk_gib: 32,
+                guest_ip: Some(host.into()),
+                last_error: None,
+                ssh: Some(SshAccess {
+                    user: "wt".into(),
+                    host: host.into(),
+                    port,
+                    host_keys: vec![format!("ssh-ed25519 {host_key} guest")],
+                }),
+            },
+        }
+    }
+
+    #[test]
+    fn unchanged_access_needs_no_sync_and_changed_worlds_are_blocked() {
+        let alpha = world("alpha", "192.0.2.2", 22, "KEYA");
+        let beta = world("beta", "192.0.2.3", 22, "KEYB");
+        let synced = ssh_access(&[alpha.clone(), beta.clone()]);
+
+        assert_eq!(ssh_access(&[beta, alpha.clone()]), synced);
+        assert_ne!(ssh_access(&[]), synced);
+
+        let moved = world("alpha", "192.0.2.9", 22, "KEYA");
+        assert_eq!(
+            changed_worlds(&ssh_access(&[moved]), &synced),
+            ["local.alpha"]
+        );
+        let reported = world("alpha", "192.0.2.2", 2222, "KEYA");
+        assert_eq!(
+            changed_worlds(&ssh_access(&[reported]), &synced),
+            ["local.alpha"]
+        );
+        let rekeyed = world("alpha", "192.0.2.2", 22, "OTHER");
+        assert_eq!(
+            changed_worlds(&ssh_access(&[rekeyed]), &synced),
+            ["local.alpha"]
+        );
+        let gamma = world("gamma", "192.0.2.4", 22, "KEYC");
+        assert_eq!(
+            changed_worlds(&ssh_access(&[alpha, gamma]), &synced),
+            ["local.gamma"]
+        );
+    }
 
     #[test]
     fn dropping_a_refresh_worker_does_not_wait_for_it() {
