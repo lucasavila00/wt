@@ -37,10 +37,9 @@ through Live and Worlds.
 refresh status are shown in the footer. Press `2` or `F2` to toggle the shortcut
 help menu; `Esc` closes it.
 
-The Worlds activity shows cards with each world's status, resources, and
-actionable details. Each card lists its observed Byobu panes and shows a
-running world as idle when none has changed recently. Live refreshes cards
-only for Byobu panes in the guest `wt-host` session. Each preview is the
+The Worlds activity shows cards with each world's registry status, resources,
+and actionable details. Each card lists its observed Byobu panes. Live
+refreshes cards only for Byobu panes in the guest `wt-host` session. Each preview is the
 latest captured frame for its exact observed pane, independent of the currently
 selected Byobu tab or world SSH playback screen. `Enter` or left click on a
 Live preview verifies and selects its matching pane in Byobu, then opens that
@@ -52,20 +51,16 @@ confirmed. Both show the same progress notification in the top-right corner;
 click `×` to hide the notification without cancelling the operation. Other
 shell navigation remains available while either operation runs.
 
-Cards show the observed pane's Byobu window name, world, context, change age,
-and freshness. A recent screen change is `CHANGING`; an unchanged pane is
-`STATIC`. Pane observations and window names are memory-only and are cleared
-when their world stops or the server restarts. Cards return with the next guest
-observation from a running world. The bottom right of a Live card shows the
-observed current working directory. The pane panel identifies the foreground process only; it
-does not infer application liveness. Liveness classification changes only when
-a successful pane update is applied, so a retained observation cannot age from
-`CHANGING` to `STATIC` or `IDLE`. After one minute without a successful pane
-update, World cards show `CONNECTION LOST · NO PANE UPDATE`. Failed
-pane-context queries leave existing cards intact and show the query error in
-red beside the last successful update time. The Worlds and Live footer labels
-show when their latest snapshot was applied in UTC, or `Updating…` before the
-first snapshot arrives.
+Live cards show only the observed pane's plain identity: its context, world,
+and Byobu window name, with the pane's latest frame as the preview. Pane
+observations and window names are memory-only and are cleared when their world
+stops or the server restarts. Cards return with the next guest observation from
+a running world. The bottom right of a Live card shows the observed current
+working directory. The pane panel identifies the foreground process only; it
+does not infer application state. Failed pane-context queries leave existing
+cards intact and show the query error in red beside the last successful update
+time. The Worlds and Live footer labels show when their latest snapshot was
+applied in UTC, or `Updating…` before the first snapshot arrives.
 
 Known terminal-compatibility gaps are TODOs to fix:
 

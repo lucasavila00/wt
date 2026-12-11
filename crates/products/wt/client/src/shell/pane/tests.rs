@@ -8,8 +8,6 @@ fn observation(world: &ShellWorld, created_at_unix_ms: i64) -> PaneObservation {
         tmux_session: "wt-host".into(),
         pane_id: "%1".into(),
         cwd: "/home/wt".into(),
-        changed_at_unix_ms: now_unix_ms(),
-        observed_at_unix_ms: now_unix_ms(),
         render: render(0, "shell"),
     }
 }
@@ -34,15 +32,6 @@ fn render(window_index: i64, window_name: &str) -> wt_control_protocol::PaneRend
     }
 }
 
-fn now_unix_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis()
-        .try_into()
-        .unwrap()
-}
-
 #[test]
 fn creates_pane_cards_directly_from_observations() {
     let world = ShellWorld::test("ars.dev", 1);
@@ -50,12 +39,10 @@ fn creates_pane_cards_directly_from_observations() {
         "ars",
         vec![observation(&world, 1)],
         std::slice::from_ref(&world),
-        now_unix_ms(),
     )
     .unwrap();
 
     assert_eq!(cards.len(), 1);
-    assert!(cards[0].changed_recently());
 }
 
 #[test]
@@ -81,7 +68,7 @@ fn attaches_each_card_to_its_observed_frame() {
         frame: frame.clone(),
     };
 
-    let cards = validate_context("ars", vec![pane], &[world], now_unix_ms()).unwrap();
+    let cards = validate_context("ars", vec![pane], &[world]).unwrap();
 
     assert_eq!(cards[0].frame(), Some(&frame));
 }
@@ -92,7 +79,7 @@ fn rejects_invalid_pane_observations() {
     let mut invalid_pane = observation(&world, 1);
     invalid_pane.pane_id = "%not-a-number".into();
     insta::assert_snapshot!(
-        validate_context("ars", vec![invalid_pane], &[world], now_unix_ms()).unwrap_err(),
+        validate_context("ars", vec![invalid_pane], &[world]).unwrap_err(),
         @"context ars: failed invariant pane_id is % plus 1-16 ASCII digits; value \"%not-a-number\""
     );
 }
@@ -103,41 +90,9 @@ fn rejects_invalid_window_metadata() {
     let mut invalid_pane = observation(&world, 1);
     invalid_pane.render.window_index = -1;
     insta::assert_snapshot!(
-        validate_context("ars", vec![invalid_pane], &[world], now_unix_ms()).unwrap_err(),
+        validate_context("ars", vec![invalid_pane], &[world]).unwrap_err(),
         @"context ars: failed invariant window index is negative; value \"%1\""
     );
-}
-
-#[test]
-fn marks_an_unrefreshed_observation_stale() {
-    let world = ShellWorld::test("ars.dev", 1);
-    let mut stale = observation(&world, 1);
-    stale.changed_at_unix_ms = 0;
-    stale.observed_at_unix_ms = 0;
-    let cards = validate_context("ars", vec![stale], &[world], now_unix_ms()).unwrap();
-
-    assert!(cards[0].is_stale());
-    assert!(!cards[0].changed_recently());
-}
-
-#[test]
-fn retains_liveness_until_another_snapshot_is_applied() {
-    let world = ShellWorld::test("ars.dev", 1);
-    let mut pane = observation(&world, 1);
-    pane.changed_at_unix_ms = 1_000;
-    pane.observed_at_unix_ms = 1_000;
-
-    let current = validate_context(
-        "ars",
-        vec![pane.clone()],
-        std::slice::from_ref(&world),
-        10_000,
-    )
-    .unwrap();
-    assert!(current[0].changed_recently());
-
-    let refreshed = validate_context("ars", vec![pane], &[world], 20_000).unwrap();
-    assert!(!refreshed[0].changed_recently());
 }
 
 #[test]
@@ -157,30 +112,22 @@ fn query_failures_preserve_the_error_instead_of_creating_cards() {
 }
 
 #[test]
-fn groups_paused_panes_before_active_panes_in_creation_order() {
+fn orders_panes_by_world_creation_time() {
     let active_first = ShellWorld::test("active-first", 1);
     let paused_first = ShellWorld::test("paused-first", 2);
     let paused_second = ShellWorld::test("paused-second", 3);
     let active_second = ShellWorld::test("active-second", 4);
     let expected = [
+        active_first.identity.world_id,
         paused_first.identity.world_id,
         paused_second.identity.world_id,
-        active_first.identity.world_id,
         active_second.identity.world_id,
     ];
-    let now = now_unix_ms();
-    let paused_at = now - 60_000;
     let panes = vec![
         observation(&active_second, 40),
-        PaneObservation {
-            changed_at_unix_ms: paused_at,
-            ..observation(&paused_second, 30)
-        },
+        observation(&paused_second, 30),
         observation(&active_first, 10),
-        PaneObservation {
-            changed_at_unix_ms: paused_at,
-            ..observation(&paused_first, 20)
-        },
+        observation(&paused_first, 20),
     ];
 
     let result = cards(
@@ -205,7 +152,7 @@ fn retains_the_observed_cwd() {
     let mut pane = observation(&world, 1);
     pane.cwd = "/home/wt/wt".into();
 
-    let cards = validate_context("ars", vec![pane], &[world], now_unix_ms()).unwrap();
+    let cards = validate_context("ars", vec![pane], &[world]).unwrap();
 
     assert_eq!(cards[0].location().as_deref(), Some("/home/wt/wt"));
 }

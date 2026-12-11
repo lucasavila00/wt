@@ -15,12 +15,11 @@ every observed pane.
 
 The guest relay in `wt-observation` observes panes in the guest `wt-host`
 session and reports them through its authenticated server connection. Each
-observation identifies `(world, tmux session, pane ID)` and includes freshness,
-screen fingerprint, size, current directory, and the Byobu window index and
-name. The relay does only cheap work per tick: it lists panes, captures each
-viewport, and hashes it. A report carries a pane's bounded raw capture only
-when the server does not already hold that screen at that size, and is sent
-only when a pane changed or for periodic freshness. `wts` replays each new
+observation identifies `(world, tmux session, pane ID)` and includes screen
+fingerprint, size, current directory, and the Byobu window index and name. The
+relay does only cheap work per tick: it lists panes, captures each viewport,
+and hashes it. A report carries a pane's bounded raw capture only when the
+server does not already hold that screen at that size. `wts` replays each new
 capture into a `PaneRender` of styled terminal cells and reuses the stored
 render for unchanged panes; a report that omits a capture the server lacks is
 rejected, and the relay then resends every capture. Live shows no Git branch,
@@ -41,8 +40,14 @@ Labels use the familiar Byobu window name, such as `Pane · window “shell”`,
 with the window index available for ordering and disambiguation. Names and
 indexes are presentation data; the exact pane target remains the identity.
 
-Stale or missing observations mean unavailable terminal data, not application
-exit. No application lifecycle hook supplies live state.
+Live shows each pane's latest frame under its plain identity
+(`<context>.<world> · window “<name>”`) and infers nothing from pane timing:
+observations carry no change time or freshness, a world card's status is the
+world's registry status, and ordering is by world creation time, then window
+index, with context errors last.
+
+A missing observation means unavailable terminal data, not application exit.
+No application lifecycle hook supplies live state.
 
 ## Consequences
 

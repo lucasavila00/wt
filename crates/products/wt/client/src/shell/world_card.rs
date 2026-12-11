@@ -9,59 +9,18 @@ use ratatui::widgets::{Block, Borders, Paragraph, Widget};
 
 const MAX_PANE_ROWS: usize = 6;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Liveness {
-    Current,
-    Idle,
-    ConnectionLost,
-}
-
-pub(super) fn status(world: &ShellWorld, liveness: Liveness) -> (&'static str, Color, String) {
-    match (world.status, liveness) {
-        (_, Liveness::Idle) => (
-            "󰚩",
-            Color::Yellow,
-            "IDLE · NO RECENT PANE CHANGE".to_owned(),
-        ),
-        (wt_control_protocol::WorldStatus::Running, Liveness::ConnectionLost) => (
-            "󰅚",
-            Color::Yellow,
-            "CONNECTION LOST · NO PANE UPDATE".to_owned(),
-        ),
-        (wt_control_protocol::WorldStatus::Running, Liveness::Current) => {
-            ("󰐊", Color::Green, "RUNNING".to_owned())
-        }
-        (wt_control_protocol::WorldStatus::Provisioning, _) => {
+pub(super) fn status(world: &ShellWorld) -> (&'static str, Color, String) {
+    match world.status {
+        wt_control_protocol::WorldStatus::Running => ("󰐊", Color::Green, "RUNNING".to_owned()),
+        wt_control_protocol::WorldStatus::Provisioning => {
             ("󰔟", Color::Yellow, "PROVISIONING".to_owned())
         }
-        (wt_control_protocol::WorldStatus::Stopped, _) => ("󰅖", Color::Reset, "STOPPED".to_owned()),
-        (wt_control_protocol::WorldStatus::Destroying, _) => {
+        wt_control_protocol::WorldStatus::Stopped => ("󰅖", Color::Reset, "STOPPED".to_owned()),
+        wt_control_protocol::WorldStatus::Destroying => {
             ("󰩹", Color::Yellow, "DESTROYING".to_owned())
         }
-        (wt_control_protocol::WorldStatus::Error, _) => ("󰅚", Color::Red, "ERROR".to_owned()),
+        wt_control_protocol::WorldStatus::Error => ("󰅚", Color::Red, "ERROR".to_owned()),
     }
-}
-
-pub(super) fn is_idle(world: &ShellWorld, cards: &[PaneCard]) -> bool {
-    if cards.iter().any(|card| {
-        matches!(
-            &card.kind,
-            PaneCardKind::ContextError if card.context == world.identity.context
-        )
-    }) {
-        return false;
-    }
-    let panes = cards
-        .iter()
-        .filter(|card| belongs_to_world(card, world))
-        .collect::<Vec<_>>();
-    !panes.iter().any(|card| card.is_stale()) && !panes.iter().any(|card| card.changed_recently())
-}
-
-pub(super) fn has_lost_connection(world: &ShellWorld, cards: &[PaneCard]) -> bool {
-    cards
-        .iter()
-        .any(|card| belongs_to_world(card, world) && card.is_stale())
 }
 
 pub(super) fn pane_lines(world: &ShellWorld, cards: &[PaneCard]) -> Vec<Line<'static>> {
@@ -77,7 +36,7 @@ pub(super) fn pane_lines(world: &ShellWorld, cards: &[PaneCard]) -> Vec<Line<'st
             belongs_to_world(card, world).then(|| {
                 Line::from(vec![
                     Span::styled("Pane · window ", super::render::muted_style()),
-                    Span::raw(format!("“{}” · {}", render.window_name, pane_status(card))),
+                    Span::raw(format!("“{}”", render.window_name)),
                 ])
             })
         })
@@ -116,16 +75,6 @@ fn belongs_to_world(card: &PaneCard, world: &ShellWorld) -> bool {
             context, world_id, ..
         } if context == &world.identity.context && world_id == &world.identity.world_id
     )
-}
-
-fn pane_status(card: &PaneCard) -> &'static str {
-    if card.is_stale() {
-        "STALE"
-    } else if card.changed_recently() {
-        "CHANGING"
-    } else {
-        "STATIC"
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -184,17 +133,7 @@ pub(super) fn draw(
 mod tests {
     use super::*;
 
-    fn now_unix_ms() -> i64 {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis()
-            .try_into()
-            .unwrap()
-    }
-
-    fn observation(world: &ShellWorld, pane_id: &str, changed_at_unix_ms: i64) -> PaneCard {
-        let now = now_unix_ms();
+    fn observation(world: &ShellWorld, pane_id: &str) -> PaneCard {
         let window_index = pane_id.trim_start_matches('%').parse().unwrap();
         let window_name = match window_index {
             1 => "shell".to_owned(),
@@ -209,12 +148,9 @@ mod tests {
                 pane_id: pane_id.into(),
             },
             context: world.identity.context.clone(),
-            created_at_unix_ms: Some(now),
-            observed_at_unix_ms: Some(now),
-            classified_at_unix_ms: now,
+            created_at_unix_ms: Some(1),
             kind: PaneCardKind::Observation {
                 world_name: world.world_name.to_string(),
-                changed_at_unix_ms,
                 cwd: "/home/wt".into(),
                 render: wt_control_protocol::PaneRender {
                     window_index,
@@ -240,13 +176,9 @@ mod tests {
     #[test]
     fn lists_the_observed_panes_for_its_world() {
         let world = ShellWorld::test("ars.dev", 1);
-        let now = now_unix_ms();
         let lines = pane_lines(
             &world,
-            &[
-                observation(&world, "%1", now),
-                observation(&world, "%2", now - 16_000),
-            ],
+            &[observation(&world, "%1"), observation(&world, "%2")],
         );
 
         insta::assert_snapshot!(
@@ -256,8 +188,8 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n"),
             @r###"
-        Pane · window “shell” · CHANGING
-        Pane · window “make” · STATIC
+        Pane · window “shell”
+        Pane · window “make”
         "###
         );
     }
@@ -277,40 +209,10 @@ mod tests {
     }
 
     #[test]
-    fn marks_worlds_idle_without_a_recent_pane_change() {
-        let world = ShellWorld::test("ars.dev", 1);
-        let now = now_unix_ms();
-        let static_pane = observation(&world, "%1", now - 16_000);
-        let changing_pane = observation(&world, "%2", now);
-
-        assert!(is_idle(&world, &[]));
-        assert!(is_idle(&world, &[static_pane]));
-        assert!(!is_idle(&world, &[changing_pane]));
-        let mut stale_pane = observation(&world, "%3", 0);
-        stale_pane.observed_at_unix_ms = Some(0);
-        assert!(!is_idle(&world, &[stale_pane]));
-        assert!(!is_idle(&world, &[PaneCard::context_error("ars")]));
-    }
-
-    #[test]
-    fn marks_stale_panes_as_a_lost_connection() {
-        let world = ShellWorld::test("ars.dev", 1);
-        let mut stale_pane = observation(&world, "%1", 0);
-        stale_pane.observed_at_unix_ms = Some(0);
-
-        assert!(has_lost_connection(&world, &[stale_pane]));
-        insta::assert_snapshot!(
-            status(&world, Liveness::ConnectionLost).2,
-            @"CONNECTION LOST · NO PANE UPDATE"
-        );
-    }
-
-    #[test]
     fn bounds_long_pane_lists_with_an_overflow_row() {
         let world = ShellWorld::test("ars.dev", 1);
-        let now = now_unix_ms();
         let panes = (1..=8)
-            .map(|index| observation(&world, &format!("%{index}"), now))
+            .map(|index| observation(&world, &format!("%{index}")))
             .collect::<Vec<_>>();
 
         insta::assert_snapshot!(
@@ -320,11 +222,11 @@ mod tests {
                 .collect::<Vec<_>>()
                 .join("\n"),
             @r###"
-        Pane · window “shell” · CHANGING
-        Pane · window “make” · CHANGING
-        Pane · window “window-3” · CHANGING
-        Pane · window “window-4” · CHANGING
-        Pane · window “window-5” · CHANGING
+        Pane · window “shell”
+        Pane · window “make”
+        Pane · window “window-3”
+        Pane · window “window-4”
+        Pane · window “window-5”
         +3 more panes
         "###
         );

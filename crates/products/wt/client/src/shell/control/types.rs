@@ -17,7 +17,6 @@ pub(in crate::shell) enum PaneCardIdentity {
 pub(in crate::shell) enum PaneCardKind {
     Observation {
         world_name: String,
-        changed_at_unix_ms: i64,
         cwd: String,
         render: PaneRender,
     },
@@ -29,8 +28,6 @@ pub(in crate::shell) struct PaneCard {
     pub(in crate::shell) identity: PaneCardIdentity,
     pub(in crate::shell) context: String,
     pub(in crate::shell) created_at_unix_ms: Option<i64>,
-    pub(in crate::shell) observed_at_unix_ms: Option<i64>,
-    pub(in crate::shell) classified_at_unix_ms: i64,
     pub(in crate::shell) kind: PaneCardKind,
 }
 
@@ -50,17 +47,14 @@ impl PaneCard {
             },
             context: context.into(),
             created_at_unix_ms: None,
-            observed_at_unix_ms: None,
-            classified_at_unix_ms: 0,
             kind: PaneCardKind::ContextError,
         }
     }
 
     pub(in crate::shell) fn sort_rank(&self) -> u8 {
         match self.kind {
-            PaneCardKind::Observation { .. } if self.changed_recently() => 1,
             PaneCardKind::Observation { .. } => 0,
-            PaneCardKind::ContextError => 2,
+            PaneCardKind::ContextError => 1,
         }
     }
 
@@ -73,27 +67,6 @@ impl PaneCard {
             PaneCardKind::Observation { render, .. } => render.window_index,
             PaneCardKind::ContextError => i64::MAX,
         }
-    }
-
-    pub(in crate::shell) fn timestamp(&self) -> i64 {
-        self.observed_at_unix_ms.unwrap_or_default()
-    }
-
-    pub(in crate::shell) fn changed_recently(&self) -> bool {
-        !self.is_stale()
-            && matches!(
-                self.kind,
-                PaneCardKind::Observation {
-                    changed_at_unix_ms,
-                    ..
-                } if self.classified_at_unix_ms.saturating_sub(changed_at_unix_ms) < 15_000
-            )
-    }
-
-    pub(in crate::shell) fn is_stale(&self) -> bool {
-        self.observed_at_unix_ms.is_some_and(|observed_at| {
-            self.classified_at_unix_ms.saturating_sub(observed_at) >= 60_000
-        })
     }
 
     pub(in crate::shell) fn disabled_reason(&self) -> Option<&'static str> {

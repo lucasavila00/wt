@@ -8,7 +8,7 @@
 Add an actions button to the top-right edge of each world card's frame:
 
 ```text
-┌ 󰚩 STATIC · NO RECENT PANE CHANGE ─────────────────────────── … Menu ┐
+┌ 󰐊 RUNNING ───────────────────────────────────────────────── … Menu ┐
 │ars.calm-wombat                                                     │
 │2 CPU · 4G · 7.5G/32G disk                                         │
 │                                                                   │

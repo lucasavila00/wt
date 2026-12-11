@@ -1,4 +1,4 @@
-use super::control::{card_grid_with_gap, PaneCard, PaneCardKind, CARD_COLUMNS};
+use super::control::{card_grid_with_gap, PaneCard, CARD_COLUMNS};
 use super::model::ShellModel;
 use super::render::{card_title, muted_style, selected_card_border_style};
 use super::terminal_view::PaneFrameView;
@@ -57,16 +57,7 @@ pub(super) fn draw(frame: &mut Frame<'_>, area: Rect, model: &ShellModel) {
 }
 
 fn draw_card(buffer: &mut Buffer, rect: Rect, card: &PaneCard, selected: bool) {
-    let (status, color) = card_title(card);
-    let title = match &card.kind {
-        PaneCardKind::Observation {
-            world_name, render, ..
-        } => format!(
-            "{status} · {}.{world_name} · window “{}”",
-            card.context, render.window_name
-        ),
-        PaneCardKind::ContextError => status,
-    };
+    let (title, color) = card_title(card);
     let mut block = Block::new()
         .borders(Borders::ALL)
         .border_style(selected_card_border_style(selected))
@@ -96,7 +87,7 @@ fn draw_card(buffer: &mut Buffer, rect: Rect, card: &PaneCard, selected: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shell::control::PaneCardIdentity;
+    use crate::shell::control::{PaneCardIdentity, PaneCardKind};
 
     #[test]
     fn live_uses_two_equal_columns() {
@@ -110,12 +101,6 @@ mod tests {
 
     #[test]
     fn live_card_insets_the_cwd_in_its_footer() {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis()
-            .try_into()
-            .unwrap();
         let card = PaneCard {
             identity: PaneCardIdentity::Observation {
                 context: "ars".into(),
@@ -124,12 +109,9 @@ mod tests {
                 pane_id: "%1".into(),
             },
             context: "ars".into(),
-            created_at_unix_ms: Some(now),
-            observed_at_unix_ms: Some(now),
-            classified_at_unix_ms: now,
+            created_at_unix_ms: Some(1),
             kind: PaneCardKind::Observation {
                 world_name: "dev".into(),
-                changed_at_unix_ms: now,
                 cwd: "/home/wt/wt".into(),
                 render: wt_control_protocol::PaneRender {
                     window_index: 0,
@@ -172,7 +154,7 @@ mod tests {
             .collect::<Vec<_>>()
             .join("");
 
-        insta::assert_snapshot!(title, @"┌ 󰔟 CHANGING · ars.dev · window “shell” ───────────┐");
+        insta::assert_snapshot!(title, @"┌ ars.dev · window “shell” ────────────────────────┐");
         insta::assert_snapshot!(footer, @"└───────────────────────────────────── /home/wt/wt ┘");
     }
 }

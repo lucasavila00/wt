@@ -100,13 +100,12 @@ pub(super) fn load_snapshots(
 }
 
 pub(super) fn cards(snapshots: Vec<PaneContextSnapshot>, worlds: &[ShellWorld]) -> PaneCards {
-    let classified_at_unix_ms = now_unix_ms();
     let mut cards = Vec::new();
     let mut failures = Vec::new();
     for snapshot in snapshots {
         match snapshot {
             PaneContextSnapshot::Panes { context, panes } => {
-                match validate_context(&context, panes, worlds, classified_at_unix_ms) {
+                match validate_context(&context, panes, worlds) {
                     Ok(mut context_cards) => cards.append(&mut context_cards),
                     Err(_) => cards.push(PaneCard::context_error(&context)),
                 }
@@ -128,19 +127,14 @@ fn validate_context(
     context: &str,
     panes: Vec<PaneObservation>,
     worlds: &[ShellWorld],
-    classified_at_unix_ms: i64,
 ) -> Result<Vec<PaneCard>, String> {
     let mut cards = Vec::new();
     let mut identities = BTreeSet::new();
     for pane in panes {
-        if pane.created_at_unix_ms < 0
-            || pane.changed_at_unix_ms < 0
-            || pane.observed_at_unix_ms < 0
-            || pane.changed_at_unix_ms > pane.observed_at_unix_ms
-        {
+        if pane.created_at_unix_ms < 0 {
             return Err(invalid(
                 context,
-                "nonnegative creation and observation timestamps",
+                "nonnegative creation timestamp",
                 &pane.pane_id,
             ));
         }
@@ -201,25 +195,14 @@ fn validate_context(
             identity,
             context: context.into(),
             created_at_unix_ms: Some(pane.created_at_unix_ms),
-            observed_at_unix_ms: Some(pane.observed_at_unix_ms),
-            classified_at_unix_ms,
             kind: PaneCardKind::Observation {
                 world_name: world.world_name.to_string(),
-                changed_at_unix_ms: pane.changed_at_unix_ms,
                 cwd: pane.cwd,
                 render: pane.render,
             },
         });
     }
     Ok(cards)
-}
-
-fn now_unix_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()
-        .and_then(|duration| i64::try_from(duration.as_millis()).ok())
-        .unwrap_or_default()
 }
 
 fn valid_display_text(value: &str, maximum_bytes: usize) -> bool {
