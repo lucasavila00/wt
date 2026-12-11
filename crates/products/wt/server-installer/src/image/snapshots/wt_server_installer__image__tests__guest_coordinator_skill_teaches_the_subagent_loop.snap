@@ -90,6 +90,22 @@ agent's own session history are the record.
   ```
 
   `session export` prints the full conversation as JSON.
+  `opencode session list` shows only top-level sessions for the project
+  directory it runs in, and opencode has no global all-sessions view:
+  listing from another directory can return empty while live coordinator
+  sessions exist in other projects in the same world. Sessions persist in
+  the background service (check it with `opencode service status`) and on
+  disk (`~/.local/share/opencode/opencode.db`) after their pane/TUI closes,
+  for as long as the world disk lives; child/subagent sessions are reached
+  through their parent coordinator session. To audit every session in a
+  world, list from each project directory:
+
+  ```bash
+  wt exec task-123 -- sh -c 'for d in ~ ~/*/; do echo "== $d"; (cd "$d" && ~/.opencode/bin/opencode session list); done'
+  ```
+
+  After finding one, resume it from its own directory with
+  `opencode --session <id>` or `opencode --continue`.
 - `wt exec task-123 --cwd repo -- git log --oneline -5` and `gh pr view`
   show what it actually changed.
 
