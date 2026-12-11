@@ -112,10 +112,9 @@ agent's own session history are the record.
 - Interrupt the current step: `wt pane send TARGET --key Escape`, or
   `--key C-c` to stop a running command.
 - Long text from a file or pipe: `wt pane send TARGET - < message.txt`.
-- Switch a live opencode pane that hit the free message limit to
-  `opencode-go/muse-ember-1.1-free` (Muse Ember 1.1 Free — OpenCode Go).
-  Importing the credential alone does not switch the TUI; it stays on the
-  previously selected model:
+- Switch a live opencode pane that hit the free message limit to the
+  workspace's OpenCode Go (paid) model. Importing the credential alone does
+  not switch the TUI; it stays on the previously selected model:
 
   ```bash
   opencode auth export opencode > credentials.json   # workstation; holds secrets
@@ -129,14 +128,13 @@ agent's own session history are the record.
   lag sends; the picker cursor may be invisible in captures):
 
   1. `wt pane send TARGET --enter "/models"`; wait for the picker.
-  2. `wt pane send TARGET "muse ember"`, `--key Down` once (free-API Ember
-     first, OpenCode Go Ember second), `--key Enter`, `--key Enter` again
-     for the effort step's `Default`.
+  2. `wt pane send TARGET "<model-name>"` to filter by the OpenCode Go
+     model's name, move to the OpenCode Go entry (not the free entry),
+     `--key Enter`, `--key Enter` again for the effort step's `Default`.
 
-  Verify the footer shows `OpenCode Go`: blind Down-counting can land on
-  other Go entries. For future sessions, set the guest default in
-  `~/.config/opencode/opencode.json` to
-  `{"model": "opencode-go/muse-ember-1.1-free"}`.
+  Verify the footer shows the OpenCode Go model. For future sessions, set
+  the guest default in `~/.config/opencode/opencode.json` to
+  `{"model": "<provider>/<model>"}` with that model's provider/model ID.
 
 ## Collect and clean up
 
