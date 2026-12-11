@@ -23,30 +23,31 @@ show_phase() {
 }
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-"$root/scripts/require-clean-checkout"
 # shellcheck source=../assets/server/wt-identity.sh
 source "$root/assets/server/wt-identity.sh"
 phase="checking command-line arguments"
 
 if [[ $# -ne 2 || $1 != --config ]]; then
-    echo "usage: scripts/install-server --config PATH" >&2
+    echo "usage: sudo scripts/install-server --config PATH" >&2
     exit 2
 fi
 config=$2
 
-if ! wt_require_effective_identity; then
+if ! wt_require_root; then
     echo "on a fresh server, first run scripts/bootstrap-server-user as root" >&2
     exit 1
 fi
-if [[ ! -t 0 ]]; then
-    echo "run this script in an interactive terminal; sudo authentication is required" >&2
-    exit 1
-fi
+wt_require_checkout "$root"
+(cd "$root" && wt_run_as_wt scripts/require-clean-checkout)
 if [[ ! -f $config ]]; then
     echo "config file not found: $config" >&2
     exit 1
 fi
 config=$(realpath "$config")
+if ! wt_run_as_wt test -r "$config"; then
+    echo "$WT_IDENTITY_USER must be able to read the config file: $config" >&2
+    exit 1
+fi
 
 printf 'WT server setup\n'
 printf 'Config: %s\n' "$config"
@@ -63,13 +64,13 @@ if [[ $(dpkg --print-architecture) != amd64 ]]; then
     echo "amd64 is required" >&2
     exit 1
 fi
-if ! command -v cargo >/dev/null || ! command -v rustup >/dev/null; then
-    echo "Rust stable via rustup is required" >&2
+if ! wt_run_as_wt sh -c 'command -v cargo && command -v rustup' >/dev/null; then
+    echo "Rust stable via rustup is required for $WT_IDENTITY_USER" >&2
     exit 1
 fi
 
 show_phase "Installing host packages"
-sudo apt-get update -qq
+apt-get update -qq
 packages=( \
     build-essential \
     musl-tools \
@@ -90,27 +91,19 @@ packages=( \
     openssh-client \
     openssh-server
 )
-sudo apt-get install -y -qq "${packages[@]}"
-rustup target add x86_64-unknown-linux-musl
+apt-get install -y -qq "${packages[@]}"
 
 cd "$root"
 show_phase "Building the setup tool"
+wt_run_as_wt rustup target add x86_64-unknown-linux-musl
 setup_binary=target/release/wts
-cargo build --quiet --locked --release -p wt-server-installer --bin wts
+wt_run_as_wt cargo build --quiet --locked --release -p wt-server-installer --bin wts
 
 show_phase "Validating the install input"
 "$setup_binary" validate --config "$config"
 
-show_phase "Activating server permissions"
-sudo usermod -aG libvirt,kvm "$WT_IDENTITY_USER"
-groups=" $(id -nG) "
-if [[ $groups != *" libvirt "* || $groups != *" kvm "* ]]; then
-    echo "WT added the server user to the libvirt and kvm groups." >&2
-    echo "The current login cannot use those permissions yet." >&2
-    echo "Log out, log back in, then rerun:" >&2
-    printf '  scripts/install-server --config %q\n' "$config" >&2
-    exit 1
-fi
+show_phase "Granting server permissions"
+usermod -aG libvirt,kvm "$WT_IDENTITY_USER"
 
 show_phase "Installing WT"
 "$setup_binary" install --config "$config"

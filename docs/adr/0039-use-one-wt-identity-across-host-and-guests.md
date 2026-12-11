@@ -27,8 +27,13 @@ advance.
 creates one with the first free regular IDs `useradd` chooses. Regular IDs are
 used because a fresh Ubuntu cloud image leaves them free, while its packages
 claim system IDs. Bootstrap never renumbers or modifies another user or group.
-Host WT services run as that account, and host installation must reject a
-different effective identity before installing or starting services.
+Host WT services run as that account. The account has no sudo rights:
+host installation and maintenance (`install-server`, `prepare-image`, `clear`,
+`nuke`) run as root, started by an administrator with their own
+password-protected `sudo`. They drop to `wt` with `runuser` for work `wt` must
+own: building the checkout with `wt`'s rustup toolchain, publishing the SSH
+authorized-keys share, and the image publication probe, which creates world
+storage. Bootstrap removes the passwordless rule earlier versions installed.
 
 The image build renders the host account's UID/GID into the guest recipe and
 records them in the image manifest's `guest_identity`. `/home/wt` in the guest
@@ -45,7 +50,8 @@ group and QEMU ACL with ordinary `wt:wt` ownership.
 Enforce the contract at every boundary, always against the host `wt` account:
 
 - bootstrap validates an existing account before creating or changing files;
-- server installation validates its effective IDs and all managed paths;
+- server installation validates that it runs as root, that `wt` owns the
+  source checkout, and all managed paths;
 - image publication validates the guest IDs and performs a host/guest mount
   probe with a `0600` file;
 - server startup validates its effective IDs and every shared root;
@@ -56,6 +62,10 @@ other IDs fails validation and must be rebuilt; there is no in-place UID
 migration or compatibility mode.
 
 ## Rejected alternatives
+
+- Passwordless `sudo` for `wt` (`NOPASSWD: ALL`): it is permanent root for the
+  service account, and device-posture tools such as Kolide block hosts that
+  have it.
 
 - A fixed UID/GID such as `1001` or another "uncommon" number: it still
   collides with whatever a host already uses.

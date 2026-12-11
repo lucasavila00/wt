@@ -3,7 +3,7 @@ set -eu
 
 # The installer prepends wt-identity.sh when this asset runs from stdin. Source
 # the sibling contract when invoking the checked-in asset directly.
-if ! command -v wt_require_effective_identity >/dev/null 2>&1; then
+if ! command -v wt_require_root >/dev/null 2>&1; then
     wt_asset_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
     # shellcheck source=wt-identity.sh
     . "$wt_asset_dir/wt-identity.sh"
@@ -28,12 +28,12 @@ ensure_qemu_acl() {
         echo "directory ACL drift at $path: expected only user:libvirt-qemu:--x in addition to mode 2770" >&2
         exit 1
     fi
-    test "$mutate" = false || sudo setfacl -m u:libvirt-qemu:--x -- "$path"
+    test "$mutate" = false || setfacl -m u:libvirt-qemu:--x -- "$path"
 }
 
-active_group() {
+wt_in_group() {
     gid=$(getent group "$1" | cut -d: -f3)
-    test -n "$gid" && id -G | tr ' ' '\n' | grep -Fx "$gid" >/dev/null
+    test -n "$gid" && id -G "$WT_IDENTITY_USER" | tr ' ' '\n' | grep -Fx "$gid" >/dev/null
 }
 
 ensure_directory() {
@@ -56,7 +56,7 @@ ensure_directory() {
             exit 1
         fi
     else
-        test "$mutate" = false || sudo install -d -o "$owner" -g "$group" -m "$mode" "$path"
+        test "$mutate" = false || install -d -o "$owner" -g "$group" -m "$mode" "$path"
     fi
 }
 
@@ -64,7 +64,7 @@ case ${1-} in
     check|prepare)
         test "$#" -eq 5 || exit 2
         if test "$1" = prepare; then mutate=true; else mutate=false; fi
-        wt_require_effective_identity
+        wt_require_root
         network=$2
         image_dir=$3
         binary_dir=$4
@@ -82,8 +82,8 @@ case ${1-} in
             exit 1
         fi
         for group in kvm libvirt; do
-            active_group "$group" || {
-                echo "group $group is not active; log out, log back in, and rerun" >&2
+            wt_in_group "$group" || {
+                echo "WT account $WT_IDENTITY_USER is not in group $group; rerun scripts/install-server" >&2
                 exit 1
             }
         done
@@ -93,7 +93,6 @@ case ${1-} in
             exit 1
         }
         virsh -c qemu:///system domcapabilities --virttype kvm >/dev/null
-        test "$mutate" = false || sudo -v
 
         network_info=$(virsh -c qemu:///system net-info "$network")
         if test "$mutate" = true; then
@@ -112,7 +111,7 @@ case ${1-} in
     acl)
         test "$#" -eq 2 || exit 2
         mutate=true
-        wt_require_effective_identity
+        wt_require_root
         ensure_qemu_acl "$2"
         ;;
     *)

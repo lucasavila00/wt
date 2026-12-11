@@ -1,6 +1,6 @@
 use super::*;
 use crate::image::ImageManifest;
-use crate::support::{sudo_install, sudo_install_owned};
+use crate::support::{install_file, install_file_owned};
 use sha2::{Digest, Sha256};
 use wt_server::image_generation::{current_path, generations_path, manifest_path};
 
@@ -23,7 +23,7 @@ impl PendingPublication {
             return Ok(());
         };
         runner.run(
-            cmd!("sudo", "rm", "-rf", "--", &temporary),
+            cmd!("rm", "-rf", "--", &temporary),
             "discard staged image generation",
         )
     }
@@ -31,31 +31,16 @@ impl PendingPublication {
     pub(in crate::image) fn publish(self, runner: &impl Runner) -> Result<()> {
         if let Some(temporary) = self.generation_temporary {
             runner.run(
-                cmd!(
-                    "sudo",
-                    "mv",
-                    "-T",
-                    "--",
-                    &temporary,
-                    &self.generation_destination,
-                ),
+                cmd!("mv", "-T", "--", &temporary, &self.generation_destination,),
                 "publish complete image generation",
             )?;
         }
         runner.run(
-            cmd!(
-                "sudo",
-                "ln",
-                "-s",
-                "--",
-                &self.link_target,
-                &self.current_temporary,
-            ),
+            cmd!("ln", "-s", "--", &self.link_target, &self.current_temporary,),
             "stage current image generation pointer",
         )?;
         runner.run(
             cmd!(
-                "sudo",
                 "mv",
                 "-T",
                 "--",
@@ -84,9 +69,9 @@ pub(in crate::image) fn stage_publication(
         image_destination,
         &manifest_bytes,
         |image, installed_manifest| {
-            sudo_install_owned(runner, prepared, image, "libvirt-qemu", "kvm", 0o644)?;
+            install_file_owned(runner, prepared, image, "libvirt-qemu", "kvm", 0o644)?;
             crate::image::require_sha(image, &manifest.golden_sha256, "staged image generation")?;
-            sudo_install(runner, &local_manifest, installed_manifest, 0o644)
+            install_file(runner, &local_manifest, installed_manifest, 0o644)
         },
     )
 }
@@ -100,7 +85,6 @@ fn stage_generation(
     let generations = generations_path(configured_image);
     runner.run(
         cmd!(
-            "sudo",
             "install",
             "-d",
             "-o",
@@ -142,7 +126,6 @@ fn stage_generation(
         }
         runner.run(
             cmd!(
-                "sudo",
                 "install",
                 "-d",
                 "-o",
@@ -209,13 +192,13 @@ mod tests {
                 return Err(anyhow!("injected publication failure"));
             }
             let arguments = command.get_args().map(OsString::from).collect::<Vec<_>>();
-            assert_eq!(command.get_program(), "sudo");
-            let mut actual = Command::new(&arguments[0]);
-            if arguments[0] == "install" && arguments[1] == "-d" {
+            let program = command.get_program();
+            let mut actual = Command::new(program);
+            if program == "install" && arguments[0] == "-d" {
                 actual.args(["-d", "-m", "0755"]);
                 actual.arg(arguments.last().unwrap());
             } else {
-                actual.args(&arguments[1..]);
+                actual.args(&arguments);
             }
             actual.output().context("run publication test command")
         }

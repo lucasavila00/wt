@@ -15,7 +15,6 @@ use crate::install_input::InstallInput;
 use crate::server::binaries;
 use crate::support::{cmd, require_named_file, require_root_file, Runner};
 use anyhow::{bail, Context, Result};
-use nix::unistd::{Uid, User};
 use recipe::PackageVersions;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -249,13 +248,7 @@ fn build_image_inner<R: Runner>(context: &BuildContext<'_, R>, build_dir: &Path)
     };
     let paths = run_kvm_build(context, build_dir, &spec, &extra_inputs)?;
     let package_output = runner.timed_text(
-        cmd!(
-            "sudo",
-            "virt-cat",
-            "-a",
-            &paths.disk,
-            "/var/lib/wt-image-packages",
-        ),
+        cmd!("virt-cat", "-a", &paths.disk, "/var/lib/wt-image-packages",),
         "read installed guest package versions",
     )?;
     let packages = recipe.parse_package_versions(&package_output)?;
@@ -268,13 +261,7 @@ fn build_image_inner<R: Runner>(context: &BuildContext<'_, R>, build_dir: &Path)
 
     finalize_reusable_image(runner, &paths)?;
     let tmux_version = runner.timed_text(
-        cmd!(
-            "sudo",
-            "virt-cat",
-            "-a",
-            &paths.disk,
-            "/var/lib/wt-tmux-version",
-        ),
+        cmd!("virt-cat", "-a", &paths.disk, "/var/lib/wt-tmux-version",),
         "read pinned tmux version after image sysprep",
     )?;
     if tmux_version.trim() != format!("tmux {}", recipe::TMUX_VERSION) {
@@ -284,31 +271,13 @@ fn build_image_inner<R: Runner>(context: &BuildContext<'_, R>, build_dir: &Path)
         );
     }
     let finalized_package_output = runner.timed_text(
-        cmd!(
-            "sudo",
-            "virt-cat",
-            "-a",
-            &paths.disk,
-            "/var/lib/wt-image-packages"
-        ),
+        cmd!("virt-cat", "-a", &paths.disk, "/var/lib/wt-image-packages"),
         "revalidate finalized guest package versions",
     )?;
     let finalized_packages = recipe.parse_package_versions(&finalized_package_output)?;
     if finalized_packages != packages {
         bail!("finalized image package versions changed during sanitization");
     }
-    let user = User::from_uid(Uid::effective())
-        .context("look up server user")?
-        .context("server user does not exist")?;
-    runner.timed_run(
-        cmd!(
-            "sudo",
-            "chown",
-            format!("{}:{}", user.uid.as_raw(), user.gid.as_raw()),
-            &paths.disk,
-        ),
-        "restore image build disk ownership",
-    )?;
     runner.timed_run(
         cmd!(
             "qemu-img",
@@ -341,7 +310,7 @@ fn build_image_inner<R: Runner>(context: &BuildContext<'_, R>, build_dir: &Path)
         )
     })?;
     if let Err(primary) = timed("probe guest image boot and shared identity", || {
-        probe::verify_publication(input, server, publication.image_path())
+        probe_as_wt(runner, input, publication.image_path())
     }) {
         return match publication.discard(runner) {
             Ok(()) => Err(primary),
@@ -357,6 +326,29 @@ fn build_image_inner<R: Runner>(context: &BuildContext<'_, R>, build_dir: &Path)
         server.image.path.display()
     );
     Ok(())
+}
+
+/// The probe boots a world, which creates world storage owned by whoever runs
+/// it, so it runs as `wt` like the server does.
+fn probe_as_wt(runner: &impl Runner, input: &InstallInput, image: &Path) -> Result<()> {
+    let installer = std::env::current_exe().context("locate the installer binary")?;
+    runner.run(
+        crate::support::as_wt(cmd!(
+            installer,
+            "image",
+            "probe",
+            "--config",
+            &input.path,
+            "--image",
+            image,
+        )),
+        "probe guest image as wt",
+    )
+}
+
+/// Entry point of `wts image probe`, run as `wt` by [`probe_as_wt`].
+pub(crate) fn probe(input: &InstallInput, server: &ServerConfig, image: &Path) -> Result<()> {
+    probe::verify_publication(input, server, image)
 }
 
 pub(crate) fn verify_installed_image(image_path: &Path, manifest_path: &Path) -> Result<()> {

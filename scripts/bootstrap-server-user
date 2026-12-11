@@ -10,19 +10,17 @@ server_group=$WT_IDENTITY_GROUP
 server_home=$WT_IDENTITY_HOME
 authorized_keys_source=/root/.ssh/authorized_keys
 authorized_keys_destination=$server_home/.ssh/authorized_keys
-sudoers_path=/etc/sudoers.d/wt-server
-sudoers_rule="$server_user ALL=(ALL:ALL) NOPASSWD: ALL"
+# Earlier versions gave wt passwordless root here. The wt account now has no
+# sudo rights: administrators run maintenance with their own sudo.
+legacy_sudoers_path=/etc/sudoers.d/wt-server
+legacy_sudoers_rule="$server_user ALL=(ALL:ALL) NOPASSWD: ALL"
 
 if [[ $# -ne 0 ]]; then
     echo "usage: scripts/bootstrap-server-user" >&2
     exit 2
 fi
-if [[ $EUID -ne 0 || ${SUDO_USER:-root} != root ]]; then
-    echo "run this script as root, not with sudo" >&2
-    exit 1
-fi
-if ! command -v visudo >/dev/null; then
-    echo "sudo is required" >&2
+if [[ $EUID -ne 0 ]]; then
+    echo "run this script as root: sudo scripts/bootstrap-server-user" >&2
     exit 1
 fi
 # The account's numeric IDs are not fixed: an existing `wt` account is reused,
@@ -71,12 +69,6 @@ if ! ssh-keygen -l -f "$authorized_keys_source" >/dev/null; then
     exit 1
 fi
 
-temporary_sudoers=$(mktemp)
-trap 'rm -f "$temporary_sudoers"' EXIT
-printf '%s\n' "$sudoers_rule" >"$temporary_sudoers"
-chmod 0440 "$temporary_sudoers"
-visudo -cf "$temporary_sudoers" >/dev/null
-
 if [[ -L $server_home/.ssh ]]; then
     echo "WT SSH path must be a regular directory: $server_home/.ssh" >&2
     exit 1
@@ -104,17 +96,21 @@ if [[ -e $authorized_keys_destination || -L $authorized_keys_destination ]]; the
     fi
 fi
 
-if [[ -e $sudoers_path || -L $sudoers_path ]]; then
-    if [[ -L $sudoers_path || ! -f $sudoers_path ]] ||
-        ! cmp --silent "$temporary_sudoers" "$sudoers_path"; then
-        echo "sudoers conflict at $sudoers_path; refusing to overwrite" >&2
+# Remove the legacy rule, active or commented out. Any other content is an
+# administrator's own edit and is left alone.
+remove_legacy_sudoers=false
+if [[ -e $legacy_sudoers_path || -L $legacy_sudoers_path ]]; then
+    if [[ -L $legacy_sudoers_path || ! -f $legacy_sudoers_path ]]; then
+        echo "sudoers conflict at $legacy_sudoers_path; refusing to remove it" >&2
         exit 1
     fi
-    read -r sudoers_owner sudoers_group sudoers_mode < <(stat --format='%U %G %a' "$sudoers_path")
-    if [[ $sudoers_owner != root || $sudoers_group != root || $sudoers_mode != 440 ]]; then
-        echo "file drift at $sudoers_path: expected root:root, mode=0440" >&2
+    legacy_content=$(sed -e 's/^[[:space:]]*#[[:space:]]*//' -e '/^[[:space:]]*$/d' \
+        "$legacy_sudoers_path")
+    if [[ $legacy_content != "$legacy_sudoers_rule" ]]; then
+        echo "sudoers conflict at $legacy_sudoers_path: it is not the legacy WT rule; remove or rename it yourself" >&2
         exit 1
     fi
+    remove_legacy_sudoers=true
 fi
 
 if [[ -z $user_entry ]]; then
@@ -135,24 +131,21 @@ if [[ ! -e $authorized_keys_destination && ! -L $authorized_keys_destination ]];
     install -o "$server_uid" -g "$server_gid" -m 0600 \
         "$authorized_keys_source" "$authorized_keys_destination"
 fi
-if [[ ! -e $sudoers_path && ! -L $sudoers_path ]]; then
-    install -o root -g root -m 0440 "$temporary_sudoers" "$sudoers_path"
+if [[ $remove_legacy_sudoers == true ]]; then
+    rm -f "$legacy_sudoers_path"
+    echo "Removed the legacy passwordless sudo rule for $server_user: $legacy_sudoers_path"
 fi
-visudo -cf "$sudoers_path" >/dev/null
 
 cat <<'EOF'
-The wt server user is ready.
+The wt server user is ready. It has no sudo rights.
 
-Continue from your workstation:
-  ssh wt@SERVER_ADDRESS
-
-Then, as wt:
+As wt (for example `sudo -iu wt`, or `ssh wt@SERVER_ADDRESS`):
   git clone https://github.com/lucasavila00/wt.git
   cd wt
   cp examples/server-config/wt-server.development.toml ./server.toml
 
-Install stable Rust with rustup. Create the token and SSH files named by
+Install stable Rust with rustup as wt. Create the token and SSH files named by
 server.toml; the token needs the classic repo scope and the private key must
-have mode 0600. Then run from an interactive terminal:
-  scripts/install-server --config ./server.toml
+have mode 0600. Then, from an administrator account:
+  sudo /home/wt/wt/scripts/install-server --config /home/wt/wt/server.toml
 EOF

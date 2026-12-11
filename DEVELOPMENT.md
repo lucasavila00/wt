@@ -44,28 +44,29 @@ compiling the installer.
 
 ## Prepare a fresh server
 
-From a root shell in a WT checkout:
+From an administrator account in a WT checkout:
 
 ```text
-scripts/bootstrap-server-user
+sudo scripts/bootstrap-server-user
 ```
 
 Bootstrap reuses an existing `wt` account or creates `wt:wt` with the first
 free regular UID/GID; guest images are built with the same numbers. It refuses
 a mismatched existing account or `/home/wt` ownership and never changes other
-users or groups. Reconnect as `wt` before
-continuing; server installation rejects any other effective identity.
+users or groups. `wt` gets no sudo rights; bootstrap removes the passwordless
+rule that earlier versions installed. As `wt` (`sudo -iu wt`), clone WT and
+install stable Rust with rustup: the installer builds that checkout as `wt`.
 
 ## Install the server
 
-Review the development install input, then install from an interactive terminal:
+Review the development install input, then install from an administrator
+account. The installer runs as root and drops to `wt` to build and probe:
 
 ```bash
-scripts/install-server --config examples/server-config/wt-server.development.toml
+sudo /home/wt/wt/scripts/install-server --config /home/wt/wt/examples/server-config/wt-server.development.toml
 ```
 
 `[observation].vsock_port` configures the Live pane-observation vsock endpoint.
-If setup changes group membership, log out, reconnect, and rerun the command.
 
 ## Install the client
 
@@ -130,7 +131,7 @@ make clear
 This destroys `wt-*` domains and removes worlds, the server database, generated
 runtime configuration, and generated SSH inventory. It keeps verified golden
 images, installed services, and downloaded image and package artifacts. Rerun
-`scripts/install-server --config PATH` afterward.
+`sudo scripts/install-server --config PATH` afterward.
 
 Use `make nuke` for a full teardown, including installed golden images,
 services, and downloaded artifacts. After upgrading WT, prefer `make nuke` and

@@ -19,6 +19,9 @@ pub(crate) struct InstallInput {
     pub observation: ObservationInstallConfig,
     pub guest: GuestConfig,
     pub install: InstallConfig,
+    /// The file this input was loaded from, handed to steps that run as `wt`.
+    #[serde(skip)]
+    pub path: PathBuf,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -47,9 +50,11 @@ impl InstallInput {
     pub(crate) fn load_from(path: &Path) -> Result<Self, String> {
         let contents = std::fs::read_to_string(path)
             .map_err(|error| format!("read install input {}: {error}", path.display()))?;
-        let input: Self = toml::from_str(&contents)
+        let mut input: Self = toml::from_str(&contents)
             .map_err(|error| format!("parse install input {}: {error}", path.display()))?;
         input.validate()?;
+        input.path = std::path::absolute(path)
+            .map_err(|error| format!("resolve install input {}: {error}", path.display()))?;
         Ok(input)
     }
 

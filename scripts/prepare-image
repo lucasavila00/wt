@@ -10,15 +10,15 @@ report_failure() {
 trap report_failure EXIT
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=../assets/server/wt-identity.sh
+source "$root/assets/server/wt-identity.sh"
 
 if [[ $# -ne 2 || $1 != --config ]]; then
-    echo "usage: scripts/prepare-image --config PATH" >&2
+    echo "usage: sudo scripts/prepare-image --config PATH" >&2
     exit 2
 fi
-if [[ ! -t 0 ]]; then
-    echo "run this script in an interactive terminal; sudo authentication is required" >&2
-    exit 1
-fi
+wt_require_root
+wt_require_checkout "$root"
 if [[ ! -f $2 ]]; then
     echo "config file not found: $2" >&2
     exit 1
@@ -26,4 +26,5 @@ fi
 config=$(realpath "$2")
 
 cd "$root"
-cargo run --release -p wt-server-installer --bin wts -- image rebuild --config "$config"
+wt_run_as_wt cargo build --quiet --locked --release -p wt-server-installer --bin wts
+target/release/wts image rebuild --config "$config"

@@ -3,7 +3,7 @@
 KVM_INSTALL_CONFIG ?= examples/server-config/wt-server.kvm-e2e-install.toml
 
 bootstrap-server-user:
-	scripts/bootstrap-server-user
+	sudo scripts/bootstrap-server-user
 
 check-crate-readmes:
 	@rg --files crates -g 'Cargo.toml' | { failed=; while IFS= read -r manifest; do \
@@ -32,10 +32,10 @@ check-snapshot-lines:
 	cargo run --quiet -p wt-repository-checks -- snapshot-lines
 
 clear:
-	scripts/clear
+	sudo scripts/clear
 
 nuke:
-	scripts/nuke
+	sudo scripts/nuke
 
 e2e-tests:
 	scripts/check-kvm-e2e-host
@@ -43,8 +43,9 @@ e2e-tests:
 	cargo run --quiet -p wt-server-installer --bin wts -- validate-e2e --config "$(KVM_INSTALL_CONFIG)"
 	cargo test -p wt-end-to-end-tests --test install_server_bootstrap -- --ignored --nocapture
 	cargo run --quiet -p wt-server-installer --bin wts -- validate --config "$(KVM_INSTALL_CONFIG)"
-	scripts/clear
-	cargo run --release -p wt-server-installer --bin wts -- install --config "$(KVM_INSTALL_CONFIG)"
+	sudo scripts/clear
+	cargo build --quiet --locked --release -p wt-server-installer --bin wts
+	sudo target/release/wts install --config "$(KVM_INSTALL_CONFIG)"
 	cargo test -p wt-end-to-end-tests --test kvm_e2e -- --ignored --nocapture
 	@printf '\nWT E2E test server remains installed on this host.\n'
 
@@ -53,11 +54,11 @@ install-client:
 
 install-server:
 	@test -n "$(CONFIG)" || { echo "usage: make install-server CONFIG=PATH" >&2; exit 2; }
-	scripts/install-server --config "$(CONFIG)"
+	sudo scripts/install-server --config "$(CONFIG)"
 
 prepare-image:
 	@test -n "$(CONFIG)" || { echo "usage: make prepare-image CONFIG=PATH" >&2; exit 2; }
-	scripts/prepare-image --config "$(CONFIG)"
+	sudo scripts/prepare-image --config "$(CONFIG)"
 
 shell:
 	cargo run -p wt-client -- shell
