@@ -455,10 +455,11 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
 
     fn get(&self, owner: &str, name: &WorldName) -> Result<Response, ApiError> {
         let stored = self.world_by_name(owner, name).map_err(map_store_error)?;
-        let operation = self
-            .operations
-            .try_lock_world(stored.world.world_id)
-            .ok_or_else(|| ApiError::new(ErrorCode::Conflict, "world operation is active"))?;
+        let Some(operation) = self.operations.try_lock_world(stored.world.world_id) else {
+            return Ok(Response::World {
+                world: Box::new(stored.world),
+            });
+        };
         self.reconcile_locked(&stored, &operation)?;
         let world = self
             .world_by_id(owner, stored.world.world_id)
