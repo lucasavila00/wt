@@ -169,8 +169,12 @@ impl<P: MachineProvider> crate::WorldWorker for Worker<P> {
         self.provider.stop(world_id)
     }
 
-    fn disk_usage(&self, world_id: WorldId) -> Result<u64, WorkerError> {
+    fn disk_usage(&self, world_id: WorldId) -> Result<Option<u64>, WorkerError> {
         self.provider.disk_usage(world_id)
+    }
+
+    fn validate_disk(&self, disk_gib: u64) -> Result<(), WorkerError> {
+        self.provider.validate_disk(disk_gib)
     }
 }
 
@@ -394,7 +398,11 @@ mod tests {
             unreachable!()
         }
 
-        fn disk_usage(&self, _world_id: WorldId) -> Result<u64, WorkerError> {
+        fn disk_usage(&self, _world_id: WorldId) -> Result<Option<u64>, WorkerError> {
+            unreachable!()
+        }
+
+        fn validate_disk(&self, _disk_gib: u64) -> Result<(), WorkerError> {
             unreachable!()
         }
 

@@ -111,8 +111,12 @@ impl MachineProvider for LibvirtProvider {
         }
     }
 
-    fn disk_usage(&self, world_id: WorldId) -> Result<u64, WorkerError> {
+    fn disk_usage(&self, world_id: WorldId) -> Result<Option<u64>, WorkerError> {
         self.allocated_disk_bytes(world_id)
+    }
+
+    fn validate_disk(&self, disk_gib: u64) -> Result<(), WorkerError> {
+        self.validate_disk_size(disk_gib)
     }
 
     fn delete(&self, world_id: WorldId) -> Result<(), WorkerError> {

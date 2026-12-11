@@ -229,6 +229,9 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
                 ));
             }
         }
+        self.worker
+            .validate_disk(request.disk_gib)
+            .map_err(|error| ApiError::new(ErrorCode::InvalidRequest, error.to_string()))?;
         let world_id = WorldId::new();
         let new_world = NewWorld {
             world_id,
@@ -320,8 +323,11 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
         let stored = self.worlds(owner).map_err(map_store_error)?;
         let mut disk_usage_bytes = std::collections::BTreeMap::new();
         for world in &stored {
-            let usage = self.disk_usage(world)?;
-            disk_usage_bytes.insert(world.world.world_id, usage);
+            // A world whose creation failed before its disk existed has no
+            // usage to report; it must not hide every other world.
+            if let Some(usage) = self.optional_disk_usage(world)? {
+                disk_usage_bytes.insert(world.world.world_id, usage);
+            }
         }
         let worlds = stored.into_iter().map(|stored| stored.world).collect();
         let reserved = self.store.reserved_resources().map_err(map_store_error)?;
@@ -399,7 +405,7 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
         Ok(())
     }
 
-    fn disk_usage(&self, stored: &StoredWorld) -> Result<u64, ApiError> {
+    fn optional_disk_usage(&self, stored: &StoredWorld) -> Result<Option<u64>, ApiError> {
         self.worker
             .disk_usage(stored.world.world_id)
             .map_err(|error| {
@@ -408,6 +414,15 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
                     format!("read world disk usage: {error}"),
                 )
             })
+    }
+
+    fn disk_usage(&self, stored: &StoredWorld) -> Result<u64, ApiError> {
+        self.optional_disk_usage(stored)?.ok_or_else(|| {
+            ApiError::new(
+                ErrorCode::Backend,
+                format!("world {} has no disk", stored.world.name),
+            )
+        })
     }
 
     fn apply_world(&self, stored: &StoredWorld, access: &GuestAccess) -> Result<(), ApiError> {

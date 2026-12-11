@@ -126,9 +126,18 @@ fn disk_usage_reports_allocated_blocks_not_virtual_length() {
     file.write_all(&[1; 4096]).unwrap();
     file.sync_all().unwrap();
 
-    let usage = allocated_bytes(&path).unwrap();
+    let usage = allocated_bytes(&path).unwrap().unwrap();
     assert!(usage >= 4096);
     assert!(usage < 1024 * 1024 * 1024);
+}
+
+#[test]
+fn disk_usage_of_a_missing_disk_is_none() {
+    let temp = tempfile::tempdir().unwrap();
+    assert_eq!(
+        allocated_bytes(&temp.path().join("missing.qcow2")).unwrap(),
+        None
+    );
 }
 
 fn worlds_acl() -> BTreeSet<String> {

@@ -368,3 +368,65 @@ fn reconciliation_recovers_an_errored_world_that_is_healthy_again() {
     assert_eq!(worlds[0].status, WorldStatus::Running);
     assert_eq!(worlds[0].last_error, None);
 }
+
+#[test]
+fn a_world_without_a_disk_does_not_break_the_listing() {
+    let temp = TempDir::new().unwrap();
+    let failing = Worker {
+        provision_error: true,
+        disk_usage_bytes: 4096,
+        ..Worker::default()
+    };
+    service(&temp, failing.clone())
+        .execute("tester", Operation::CreateWorld(create("broken")))
+        .unwrap_err();
+    let healthy = Worker {
+        provision_error: false,
+        ..failing
+    };
+    let service = service(&temp, healthy);
+    service
+        .execute("tester", Operation::CreateWorld(create("healthy")))
+        .unwrap();
+
+    let Response::Worlds {
+        worlds,
+        disk_usage_bytes,
+        ..
+    } = service.execute("tester", Operation::ListWorlds).unwrap()
+    else {
+        panic!("expected worlds");
+    };
+    let by_name = |name: &str| {
+        worlds
+            .iter()
+            .find(|world| world.name.as_str() == name)
+            .unwrap()
+    };
+    assert_eq!(by_name("broken").status, WorldStatus::Error);
+    assert!(!disk_usage_bytes.contains_key(&by_name("broken").world_id));
+    assert_eq!(disk_usage_bytes[&by_name("healthy").world_id], 4096);
+}
+
+#[test]
+fn create_rejects_a_disk_smaller_than_the_image_before_recording_the_world() {
+    let temp = TempDir::new().unwrap();
+    let worker = Worker {
+        minimum_disk_gib: 32,
+        ..Worker::default()
+    };
+    let service = service(&temp, worker.clone());
+
+    let error = service
+        .execute("tester", Operation::CreateWorld(create("small")))
+        .unwrap_err();
+
+    assert_eq!(error.code, wt_control_protocol::ErrorCode::InvalidRequest);
+    insta::assert_snapshot!(error.message, @"machine disk is 8 GiB but the guest image requires at least 32 GiB");
+    assert_eq!(worker.provisions.load(Ordering::SeqCst), 0);
+    let Response::Worlds { worlds, .. } = service.execute("tester", Operation::ListWorlds).unwrap()
+    else {
+        panic!("expected worlds");
+    };
+    assert!(worlds.is_empty());
+}
