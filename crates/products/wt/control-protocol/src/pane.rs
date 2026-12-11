@@ -18,8 +18,6 @@ pub struct PaneObservation {
     pub tmux_session: String,
     pub pane_id: String,
     pub cwd: String,
-    pub changed_at_unix_ms: i64,
-    pub observed_at_unix_ms: i64,
     pub render: PaneRender,
 }
 

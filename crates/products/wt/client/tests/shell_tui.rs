@@ -47,10 +47,8 @@ case "$request" in
     ;;
   *'"operation":"list_pane_observations"'*)
     if test -f "$HOME/pane-observed"; then
-      observed_at=$(date +%s%3N)
-      changed_at=$((observed_at - 16000))
       frame='{"rows":1,"columns":23,"cells":[{"text":"s"},{"text":"e"},{"text":"s"},{"text":"s"},{"text":"i"},{"text":"o"},{"text":"n"},{"text":":"},{"text":" "},{"text":"l"},{"text":"o"},{"text":"c"},{"text":"a"},{"text":"l"},{"text":"."},{"text":"e"},{"text":"x"},{"text":"i"},{"text":"s"},{"text":"t"},{"text":"i"},{"text":"n"},{"text":"g"}]}'
-      printf '{"protocol_version":@PROTOCOL_VERSION@,"outcome":"ok","response":{"response":"pane_observations","panes":[{"world_id":"00000000-0000-0000-0000-000000000001","world_name":"existing","created_at_unix_ms":10,"tmux_session":"wt-host","pane_id":"%%1","cwd":"/home/wt","changed_at_unix_ms":%s,"observed_at_unix_ms":%s,"render":{"window_index":0,"window_name":"shell","frame":%s}}]}}\n' "$changed_at" "$observed_at" "$frame"
+      printf '{"protocol_version":@PROTOCOL_VERSION@,"outcome":"ok","response":{"response":"pane_observations","panes":[{"world_id":"00000000-0000-0000-0000-000000000001","world_name":"existing","created_at_unix_ms":10,"tmux_session":"wt-host","pane_id":"%%1","cwd":"/home/wt","render":{"window_index":0,"window_name":"shell","frame":%s}}]}}\n' "$frame"
     else
       printf '%s\n' '{"protocol_version":@PROTOCOL_VERSION@,"outcome":"ok","response":{"response":"pane_observations","panes":[]}}'
     fi
@@ -331,15 +329,15 @@ fn pane_observations_refresh_after_startup() -> Result<()> {
 }
 
 #[test]
-fn world_cards_correlate_observed_byobu_panes_and_show_idle_worlds() -> Result<()> {
+fn world_cards_correlate_observed_byobu_panes_and_show_running_worlds() -> Result<()> {
     let fixture = Fixture::new();
     fs::write(fixture.home.path().join("pane-observed"), "").unwrap();
     let mut screen = fixture.screen()?;
     screen
         .wait_for_text("session: local.existing")?
         .press(Key::Tab)?
-        .wait_for_text("IDLE · NO RECENT PANE CHANGE")?
-        .wait_for_text("Pane · window “shell” · STATIC")?;
+        .wait_for_text("RUNNING")?
+        .wait_for_text("Pane · window “shell”")?;
     Ok(())
 }
 

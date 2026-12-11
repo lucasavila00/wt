@@ -250,21 +250,7 @@ fn draw_worlds(frame: &mut Frame<'_>, area: Rect, model: &ShellModel, creation: 
             continue;
         }
         let world = &model.worlds()[index];
-        let liveness = if world.status == wt_control_protocol::WorldStatus::Running
-            && (model.control().pane_refresh().is_stale()
-                || super::world_card::has_lost_connection(world, model.control().panes()))
-        {
-            super::world_card::Liveness::ConnectionLost
-        } else if world.status == wt_control_protocol::WorldStatus::Running
-            && model.control().pane_refresh().updated_at().is_some()
-            && model.control().pane_refresh().failures().is_none()
-            && super::world_card::is_idle(world, model.control().panes())
-        {
-            super::world_card::Liveness::Idle
-        } else {
-            super::world_card::Liveness::Current
-        };
-        let (icon, color, status) = super::world_card::status(world, liveness);
+        let (icon, color, status) = super::world_card::status(world);
         grid.render_card(frame, card, |rect, buffer| {
             let panes = super::world_card::pane_lines(world, model.control().panes());
             super::world_card::draw(
@@ -287,45 +273,16 @@ fn draw_worlds(frame: &mut Frame<'_>, area: Rect, model: &ShellModel, creation: 
 
 pub(super) fn card_title(card: &PaneCard) -> (String, Color) {
     match &card.kind {
-        PaneCardKind::Observation { .. } => {
-            if card.is_stale() {
-                let suffix = format!(" · {}", relative_age(card.timestamp()));
-                (format!("󰅚 STALE{suffix}"), Color::Yellow)
-            } else if card.changed_recently() {
-                ("󰔟 CHANGING".into(), Color::Green)
-            } else {
-                let suffix = format!(" · {}", relative_age(card.timestamp()));
-                (format!("󰚩 STATIC{suffix}"), Color::Yellow)
-            }
-        }
+        PaneCardKind::Observation {
+            world_name, render, ..
+        } => (
+            format!(
+                "{}.{world_name} · window “{}”",
+                card.context, render.window_name
+            ),
+            Color::Reset,
+        ),
         PaneCardKind::ContextError => ("󰅚 CONTEXT ERROR".into(), Color::Red),
-    }
-}
-pub(super) fn relative_age(timestamp: i64) -> String {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()
-        .and_then(|duration| i64::try_from(duration.as_millis()).ok())
-        .unwrap_or(timestamp);
-    let (future, milliseconds) = if timestamp > now {
-        (true, timestamp - now)
-    } else {
-        (false, now - timestamp)
-    };
-    let seconds = milliseconds / 1000;
-    let value = if seconds < 60 {
-        format!("{seconds}s")
-    } else if seconds < 60 * 60 {
-        format!("{}m", seconds / 60)
-    } else if seconds < 24 * 60 * 60 {
-        format!("{}h", seconds / (60 * 60))
-    } else {
-        format!("{}d", seconds / (24 * 60 * 60))
-    };
-    if future {
-        format!("in {value}")
-    } else {
-        format!("{value} ago")
     }
 }
 
@@ -436,11 +393,8 @@ mod tests {
             },
             context: "ars".into(),
             created_at_unix_ms: Some(1_000),
-            observed_at_unix_ms: Some(10_000),
-            classified_at_unix_ms: 10_000,
             kind: PaneCardKind::Observation {
                 world_name: "clever-turtle".into(),
-                changed_at_unix_ms: 10_000,
                 cwd: "/home/wt/wt".into(),
                 render: PaneRender {
                     window_index: 1,
@@ -469,13 +423,7 @@ mod tests {
     }
 
     #[test]
-    fn changing_pane_titles_omit_the_relative_age() {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis()
-            .try_into()
-            .unwrap();
+    fn pane_titles_are_plain_identity() {
         let card = PaneCard {
             identity: PaneCardIdentity::Observation {
                 context: "ars".into(),
@@ -484,12 +432,9 @@ mod tests {
                 pane_id: "%1".into(),
             },
             context: "ars".into(),
-            created_at_unix_ms: Some(now),
-            observed_at_unix_ms: Some(now),
-            classified_at_unix_ms: now,
+            created_at_unix_ms: Some(1),
             kind: PaneCardKind::Observation {
                 world_name: "dev".into(),
-                changed_at_unix_ms: now,
                 cwd: "/home/wt/wt".into(),
                 render: wt_control_protocol::PaneRender {
                     window_index: 0,
@@ -511,6 +456,6 @@ mod tests {
             },
         };
 
-        insta::assert_snapshot!(card_title(&card).0, @"󰔟 CHANGING");
+        insta::assert_snapshot!(card_title(&card).0, @"ars.dev · window “shell”");
     }
 }

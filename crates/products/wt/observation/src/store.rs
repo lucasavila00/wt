@@ -26,8 +26,6 @@ pub struct PaneObservationSnapshot {
     pub pane_id: String,
     screen_fingerprint: String,
     pub cwd: String,
-    pub changed_at_unix_ms: i64,
-    pub observed_at_unix_ms: i64,
     pub render: wt_control_protocol::PaneRender,
 }
 
@@ -99,7 +97,6 @@ impl Gateway {
         authorized: &AuthorizedWorld,
     ) -> Result<()> {
         crate::protocol::validate_pane_observations(panes).map_err(anyhow::Error::msg)?;
-        let observed_at_unix_ms = now_unix_ms()?;
         let mut observations = self
             .world_state
             .lock()
@@ -117,12 +114,7 @@ impl Gateway {
         if observations.inactive_worlds.contains(&world_id) {
             bail!("pane observations are inactive for this world");
         }
-        replace_pane_observations(
-            &mut observations.snapshots,
-            world_id,
-            panes,
-            observed_at_unix_ms,
-        )
+        replace_pane_observations(&mut observations.snapshots, world_id, panes)
     }
 
     pub fn pane_observations(
@@ -200,7 +192,6 @@ fn replace_pane_observations(
     >,
     world_id: wt_world::WorldId,
     panes: &[crate::PaneObservation],
-    observed_at_unix_ms: i64,
 ) -> Result<()> {
     if panes.is_empty() {
         observations.remove(&world_id);
@@ -244,9 +235,6 @@ fn replace_pane_observations(
                 pane_id: pane.pane_id.clone(),
                 screen_fingerprint: pane.screen_fingerprint.clone(),
                 cwd: pane.cwd.clone(),
-                changed_at_unix_ms: previous
-                    .map_or(observed_at_unix_ms, |previous| previous.changed_at_unix_ms),
-                observed_at_unix_ms,
                 render: wt_control_protocol::PaneRender {
                     window_index: pane.window_index,
                     window_name: pane.window_name.clone(),
@@ -262,16 +250,6 @@ fn replace_pane_observations(
 fn advance_pane_generation(observations: &mut WorldState, world_id: WorldId) {
     let generation = observations.generations.entry(world_id).or_default();
     *generation = generation.wrapping_add(1);
-}
-
-fn now_unix_ms() -> Result<i64> {
-    i64::try_from(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .context("system time is before Unix epoch")?
-            .as_millis(),
-    )
-    .context("system time is too large")
 }
 
 fn parse_world_id(world_id: &str) -> Result<WorldId> {
@@ -303,17 +281,14 @@ mod tests {
         let world_id = Uuid::nil().into();
         let mut observations = std::collections::BTreeMap::new();
 
-        replace_pane_observations(&mut observations, world_id, &[pane(Some("C"))], 10).unwrap();
+        replace_pane_observations(&mut observations, world_id, &[pane(Some("C"))]).unwrap();
         assert_eq!(observations[&world_id][0].render.frame.cells[0].text, "C");
-        assert_eq!(observations[&world_id][0].changed_at_unix_ms, 10);
 
         let mut renamed = pane(None);
         renamed.window_index = 1;
         renamed.window_name = "make".into();
         renamed.cwd = "/home/wt/wt".into();
-        replace_pane_observations(&mut observations, world_id, &[renamed.clone()], 20).unwrap();
-        assert_eq!(observations[&world_id][0].changed_at_unix_ms, 10);
-        assert_eq!(observations[&world_id][0].observed_at_unix_ms, 20);
+        replace_pane_observations(&mut observations, world_id, &[renamed.clone()]).unwrap();
         assert_eq!(observations[&world_id][0].render.window_index, 1);
         assert_eq!(observations[&world_id][0].render.window_name, "make");
         assert_eq!(observations[&world_id][0].render.frame.cells[0].text, "C");
@@ -321,11 +296,10 @@ mod tests {
 
         renamed.capture = Some("D".into());
         renamed.screen_fingerprint = crate::screen_fingerprint(b"D");
-        replace_pane_observations(&mut observations, world_id, &[renamed], 30).unwrap();
-        assert_eq!(observations[&world_id][0].changed_at_unix_ms, 30);
+        replace_pane_observations(&mut observations, world_id, &[renamed]).unwrap();
         assert_eq!(observations[&world_id][0].render.frame.cells[0].text, "D");
 
-        replace_pane_observations(&mut observations, world_id, &[], 40).unwrap();
+        replace_pane_observations(&mut observations, world_id, &[]).unwrap();
         assert!(!observations.contains_key(&world_id));
     }
 
@@ -334,16 +308,15 @@ mod tests {
         let world_id = Uuid::nil().into();
         let mut observations = std::collections::BTreeMap::new();
         let error =
-            replace_pane_observations(&mut observations, world_id, &[pane(None)], 10).unwrap_err();
+            replace_pane_observations(&mut observations, world_id, &[pane(None)]).unwrap_err();
         assert_eq!(error.to_string(), "pane capture required for %1");
 
-        replace_pane_observations(&mut observations, world_id, &[pane(Some("C"))], 10).unwrap();
+        replace_pane_observations(&mut observations, world_id, &[pane(Some("C"))]).unwrap();
         let mut resized = pane(None);
         resized.columns = 2;
-        let error =
-            replace_pane_observations(&mut observations, world_id, &[resized], 20).unwrap_err();
+        let error = replace_pane_observations(&mut observations, world_id, &[resized]).unwrap_err();
         assert_eq!(error.to_string(), "pane capture required for %1");
-        assert_eq!(observations[&world_id][0].observed_at_unix_ms, 10);
+        assert_eq!(observations[&world_id][0].render.frame.cells[0].text, "C");
     }
 
     #[test]
@@ -351,7 +324,7 @@ mod tests {
         let mut observations = std::collections::BTreeMap::new();
         let mut forged = pane(Some("C"));
         forged.screen_fingerprint = "a".repeat(64);
-        let error = replace_pane_observations(&mut observations, Uuid::nil().into(), &[forged], 10)
+        let error = replace_pane_observations(&mut observations, Uuid::nil().into(), &[forged])
             .unwrap_err();
         assert_eq!(
             error.to_string(),
