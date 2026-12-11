@@ -12,7 +12,8 @@ use unicode_width::UnicodeWidthStr;
 use wt_client::config::{ClientConfig, Context};
 use wt_client::remote::{self, Access};
 use wt_control_protocol::{
-    ApiRequest, Operation, PaneFrame, PaneObservation, PaneRender, Response, WorldName,
+    ApiRequest, Operation, PaneCell, PaneColor, PaneCursor, PaneFrame, PaneObservation, PaneRender,
+    Response, WorldName,
 };
 
 /// The Byobu session WT observes and opens panes in.
@@ -38,7 +39,8 @@ pub(crate) enum PaneCommand {
         /// Pane as `[CONTEXT.]WORLD:WINDOW`; WINDOW is a Byobu window index or
         /// name, or a pane ID such as `%3`.
         target: String,
-        /// Print the screen as JSON with a change fingerprint.
+        /// Print the screen as JSON with a change fingerprint, the cursor
+        /// position and per-run cell styling (`styled_lines`).
         #[arg(long)]
         json: bool,
     },
@@ -119,8 +121,39 @@ struct ScreenJson<'a> {
     cwd: &'a str,
     rows: u16,
     columns: u16,
+    /// Visible cursor cell, 0-based, or `null` when the pane hides it.
+    cursor: Option<PaneCursor>,
     fingerprint: String,
     lines: Vec<String>,
+    /// The same rows as `lines`, grouped into runs of equal cell styling.
+    /// A run omits attributes at their defaults, like `PaneCell` does on
+    /// the wire, so a default-styled run is just `{"text": ...}`.
+    styled_lines: Vec<Vec<StyledSegment>>,
+}
+
+#[derive(Debug, Serialize)]
+struct StyledSegment {
+    text: String,
+    #[serde(default, skip_serializing_if = "pane_color_is_default")]
+    foreground: PaneColor,
+    #[serde(default, skip_serializing_if = "pane_color_is_default")]
+    background: PaneColor,
+    #[serde(default, skip_serializing_if = "is_false")]
+    bold: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    italic: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    underlined: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    inverse: bool,
+}
+
+fn pane_color_is_default(color: &PaneColor) -> bool {
+    matches!(color, PaneColor::Default)
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 pub(crate) fn run(config: &ClientConfig, command: PaneCommand) -> Result<i32> {
@@ -307,8 +340,103 @@ fn screen_lines(frame: &PaneFrame) -> Vec<String> {
         .collect()
 }
 
-fn fingerprint(lines: &[String]) -> String {
-    format!("{:x}", Sha256::digest(lines.join("\n").as_bytes()))
+/// One row as runs of equal cell styling, covering exactly the text
+/// `screen_lines` reports for the row: wide characters once and trailing
+/// spaces trimmed.
+fn styled_lines(frame: &PaneFrame) -> Vec<Vec<StyledSegment>> {
+    (0..frame.rows)
+        .map(|row| {
+            let mut segments: Vec<StyledSegment> = Vec::new();
+            let mut column = 0;
+            while let Some(cell) = frame.cell(row, column) {
+                column += u16::try_from(cell.text.width().max(1)).unwrap_or(1);
+                match segments.last_mut() {
+                    Some(last) if same_style(last, cell) => last.text.push_str(&cell.text),
+                    _ => segments.push(StyledSegment::from_cell(cell)),
+                }
+            }
+            while let Some(last) = segments.last_mut() {
+                let trimmed = last.text.trim_end().len();
+                last.text.truncate(trimmed);
+                if trimmed == 0 {
+                    segments.pop();
+                } else {
+                    break;
+                }
+            }
+            segments
+        })
+        .collect()
+}
+
+fn same_style(segment: &StyledSegment, cell: &PaneCell) -> bool {
+    segment.foreground == cell.foreground
+        && segment.background == cell.background
+        && segment.bold == cell.bold
+        && segment.italic == cell.italic
+        && segment.underlined == cell.underlined
+        && segment.inverse == cell.inverse
+}
+
+impl StyledSegment {
+    fn from_cell(cell: &PaneCell) -> Self {
+        Self {
+            text: cell.text.clone(),
+            foreground: cell.foreground.clone(),
+            background: cell.background.clone(),
+            bold: cell.bold,
+            italic: cell.italic,
+            underlined: cell.underlined,
+            inverse: cell.inverse,
+        }
+    }
+}
+
+/// Hashes everything the screen shows: text, cell styling and the cursor.
+/// A highlight or cursor move with unchanged text is a changed screen, so
+/// the fingerprint must change with it; plain text alone cannot tell a
+/// moved selection from a still one.
+fn fingerprint(frame: &PaneFrame) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(format!("{}x{};", frame.rows, frame.columns).as_bytes());
+    match frame.cursor {
+        Some(cursor) => {
+            hasher.update(format!("cursor:{}:{};", cursor.row, cursor.column).as_bytes());
+        }
+        None => hasher.update(b"cursor:none;"),
+    }
+    for cell in &frame.cells {
+        hasher.update(cell.text.as_bytes());
+        hasher.update(b"\0");
+        hasher.update(
+            format!(
+                "{:?}/{:?}/{}/{}/{}/{};",
+                cell.foreground,
+                cell.background,
+                u8::from(cell.bold),
+                u8::from(cell.italic),
+                u8::from(cell.underlined),
+                u8::from(cell.inverse)
+            )
+            .as_bytes(),
+        );
+    }
+    format!("{:x}", hasher.finalize())
+}
+
+fn screen_json<'a>(observation: &'a PaneObservation, target: String) -> ScreenJson<'a> {
+    let frame = &observation.render.frame;
+    ScreenJson {
+        target,
+        pane_id: &observation.pane_id,
+        cwd: &observation.cwd,
+        rows: frame.rows,
+        columns: frame.columns,
+        cursor: frame.cursor,
+        fingerprint: fingerprint(frame),
+        lines: screen_lines(frame),
+        styled_lines: styled_lines(frame),
+    }
 }
 
 fn list(config: &ClientConfig, json: bool) -> Result<()> {
@@ -378,18 +506,10 @@ fn format_list(panes: &[(&str, PaneObservation)]) -> String {
 }
 
 fn print_screen(pane: &Pane<'_>, json: bool) -> Result<()> {
-    let lines = screen_lines(&pane.observation.render.frame);
     if json {
-        return crate::print_json(&ScreenJson {
-            target: pane.target(),
-            pane_id: &pane.observation.pane_id,
-            cwd: &pane.observation.cwd,
-            rows: pane.observation.render.frame.rows,
-            columns: pane.observation.render.frame.columns,
-            fingerprint: fingerprint(&lines),
-            lines,
-        });
+        return crate::print_json(&screen_json(&pane.observation, pane.target()));
     }
+    let lines = screen_lines(&pane.observation.render.frame);
     let end = lines
         .iter()
         .rposition(|line| !line.is_empty())
@@ -478,7 +598,7 @@ fn wait_for_change<'a>(pane: &Pane<'a>, before: &PaneRender) -> Result<Pane<'a>>
 }
 
 /// A changed frame, color-only changes included: the render carries the cells'
-/// colors and styles, unlike the text fingerprint printed by `show --json`.
+/// colors and styles (and the cursor), so compare it whole.
 fn screen_changed(before: &PaneRender, after: &PaneRender) -> bool {
     before != after
 }
@@ -510,9 +630,8 @@ fn wait(
     };
     let mut condition = Condition::new(quiet.map(Duration::from_secs), until, started);
     loop {
-        let lines = screen_lines(&pane.observation.render.frame);
         let now = Instant::now();
-        if condition.met(&lines, now) {
+        if condition.met(&pane.observation.render.frame, now) {
             print_screen(&pane, json)?;
             return Ok(0);
         }
@@ -554,13 +673,13 @@ impl Condition {
         }
     }
 
-    fn met(&mut self, lines: &[String], now: Instant) -> bool {
+    fn met(&mut self, frame: &PaneFrame, now: Instant) -> bool {
         if let Some(until) = &self.until {
-            if lines.iter().any(|line| until.is_match(line)) {
+            if screen_lines(frame).iter().any(|line| until.is_match(line)) {
                 return true;
             }
         }
-        let current = fingerprint(lines);
+        let current = fingerprint(frame);
         if self.fingerprint.as_ref() != Some(&current) {
             self.fingerprint = Some(current);
             self.changed_at = now;

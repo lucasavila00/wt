@@ -50,6 +50,18 @@ pub struct PaneFrame {
     pub rows: u16,
     pub columns: u16,
     pub cells: Vec<PaneCell>,
+    /// Visible hardware cursor position, 0-based. `None` when the pane
+    /// hides its cursor or the source did not report one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<PaneCursor>,
+}
+
+/// A pane's visible cursor cell, 0-based like the frame's cell indices.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PaneCursor {
+    pub row: u16,
+    pub column: u16,
 }
 
 impl PaneFrame {
@@ -67,6 +79,12 @@ impl PaneFrame {
         }
         if self.cells.iter().any(|cell| !cell.valid()) {
             return Err("frame contains an invalid cell");
+        }
+        if self
+            .cursor
+            .is_some_and(|cursor| cursor.row >= self.rows || cursor.column >= self.columns)
+        {
+            return Err("frame cursor is out of bounds");
         }
         Ok(())
     }
@@ -153,9 +171,19 @@ mod tests {
             rows: 1,
             columns: 2,
             cells: vec![cell("a"), cell(" ")],
+            cursor: Some(PaneCursor { row: 0, column: 1 }),
         };
         assert_eq!(valid.validate(), Ok(()));
         assert_eq!(valid.cell(1, 0), None);
+
+        let stray_cursor = PaneFrame {
+            cursor: Some(PaneCursor { row: 1, column: 0 }),
+            ..valid.clone()
+        };
+        assert_eq!(
+            stray_cursor.validate(),
+            Err("frame cursor is out of bounds")
+        );
 
         let incomplete = PaneFrame {
             cells: vec![cell("a")],
@@ -182,6 +210,7 @@ mod tests {
                 rows: 1,
                 columns: 1,
                 cells: vec![cell("C")],
+                cursor: None,
             },
         };
         assert_eq!(render.validate(), Ok(()));

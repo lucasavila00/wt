@@ -138,7 +138,7 @@ lists their IDs.
 | Command | Does |
 |---|---|
 | `wt pane ls [--json]` | Lists observed panes: `target`, `context`, `world`, `pane_id`, `window_index`, `window_name`, `cwd`, `rows`, `columns`. |
-| `wt pane show TARGET [--json]` | Prints the current screen. JSON has `target`, `pane_id`, `cwd`, `rows`, `columns`, `fingerprint` and `lines`. |
+| `wt pane show TARGET [--json]` | Prints the current screen. JSON has `target`, `pane_id`, `cwd`, `rows`, `columns`, `cursor`, `fingerprint`, `lines` and `styled_lines`. `cursor` is the visible cursor cell as 0-based `{"row": ..., "column": ...}`, or `null` when the pane hides its cursor. `styled_lines` is `lines` grouped into runs of equal cell styling; a run is `{"text": ...}` plus any of `foreground`/`background` (`{"kind": "indexed", "index": N}` or `{"kind": "rgb", "red": …, "green": …, "blue": …}`; omitted when default), `bold`, `italic`, `underlined` and `inverse` that differ from the defaults. `fingerprint` changes when the text, the styling or the cursor changes. |
 | `wt pane new WORLD [--name N] [--cwd DIR] [--json] -- CMD...` | Opens a window with the user's shell, types the command, and prints the `CONTEXT.WORLD:%ID` target. |
 | `wt pane send TARGET [--key KEY]... [--enter] [--show] [TEXT\|-]` | Types text literally, then presses keys from an allow-list (`Enter`, `Escape`, `Tab`, arrows, `C-a`..`C-z`, `F1`..`F12`, ...). With `--show`, waits until the observed screen changes (up to 5s), then prints it. |
 | `wt pane wait TARGET [--quiet S] [--until RE] [--timeout S] [--json]` | Returns when the screen is unchanged for `S` seconds or a line matches `RE`, printing it; exits 124 on timeout and 1 when the pane is gone. |

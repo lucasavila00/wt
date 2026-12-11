@@ -106,6 +106,7 @@ mod tests {
             rows: 4,
             columns: 3,
             cells: "abcdefghijkl".chars().map(cell).collect(),
+            cursor: None,
         };
         let mut buffer = Buffer::empty(Rect::new(0, 0, 2, 2));
 

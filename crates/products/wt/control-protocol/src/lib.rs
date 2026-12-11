@@ -10,8 +10,9 @@ mod validation;
 pub use capacity::{Capacity, CapacityResource};
 pub use create::{validate_create_world_resources, CreateWorld};
 pub use pane::{
-    PaneCell, PaneColor, PaneFrame, PaneObservation, PaneRender, MAX_PANE_CELL_TEXT_BYTES,
-    MAX_PANE_FRAME_CELLS, MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS, MAX_PANE_WINDOW_NAME_BYTES,
+    PaneCell, PaneColor, PaneCursor, PaneFrame, PaneObservation, PaneRender,
+    MAX_PANE_CELL_TEXT_BYTES, MAX_PANE_FRAME_CELLS, MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS,
+    MAX_PANE_WINDOW_NAME_BYTES,
 };
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -20,7 +21,7 @@ use thiserror::Error;
 pub use validation::{InvalidWorldName, WorldName};
 pub use wt_world::WorldId;
 
-pub const PROTOCOL_VERSION: u32 = 24;
+pub const PROTOCOL_VERSION: u32 = 25;
 /// Host vsock port where worlds reach the control API as their own owner.
 pub const CONTROL_VSOCK_PORT: u32 = 18018;
 pub const BUILD_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -451,7 +452,7 @@ mod tests {
         }));
         insta::assert_snapshot!(serde_json::to_string_pretty(&response).unwrap(), @r###"
         {
-          "protocol_version": 24,
+          "protocol_version": 25,
           "outcome": "error",
           "error": {
             "code": "capacity",
@@ -487,7 +488,7 @@ mod tests {
           "memory_mib": 4096,
           "name": "build-world",
           "operation": "create_world",
-          "protocol_version": 24,
+          "protocol_version": 25,
           "vcpus": 2
         }
         "###);
@@ -543,7 +544,7 @@ mod tests {
     fn progress_is_a_line_delimited_wire_event() {
         insta::assert_snapshot!(serde_json::to_string_pretty(&ApiProgress::new("Waiting for the guest transport...".into())).unwrap(), @r###"
         {
-          "protocol_version": 24,
+          "protocol_version": 25,
           "event": "progress",
           "message": "Waiting for the guest transport..."
         }
@@ -563,11 +564,11 @@ mod tests {
         insta::assert_snapshot!(serde_json::to_string_pretty(&(request, response)).unwrap(), @r###"
         [
           {
-            "protocol_version": 24,
+            "protocol_version": 25,
             "operation": "server_info"
           },
           {
-            "protocol_version": 24,
+            "protocol_version": 25,
             "outcome": "ok",
             "response": {
               "response": "server_info",

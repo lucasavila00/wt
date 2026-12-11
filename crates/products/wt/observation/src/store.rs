@@ -208,7 +208,7 @@ fn replace_pane_observations(
                         && snapshot.screen_fingerprint == pane.screen_fingerprint
                 })
             });
-            let frame = match (&pane.capture, previous) {
+            let mut frame = match (&pane.capture, previous) {
                 (Some(capture), _) => {
                     if crate::screen_fingerprint(capture.as_bytes()) != pane.screen_fingerprint {
                         bail!(
@@ -216,11 +216,7 @@ fn replace_pane_observations(
                             pane.pane_id
                         );
                     }
-                    let frame = crate::pane_frame(capture.as_bytes(), pane.rows, pane.columns);
-                    frame
-                        .validate()
-                        .map_err(|error| anyhow::anyhow!("invalid pane frame: {error}"))?;
-                    frame
+                    crate::pane_frame(capture.as_bytes(), pane.rows, pane.columns)
                 }
                 (None, Some(previous))
                     if previous.render.frame.rows == pane.rows
@@ -230,6 +226,10 @@ fn replace_pane_observations(
                 }
                 (None, _) => bail!("pane capture required for {}", pane.pane_id),
             };
+            frame.cursor = pane.cursor;
+            frame
+                .validate()
+                .map_err(|error| anyhow::anyhow!("invalid pane frame: {error}"))?;
             Ok(crate::PaneObservationSnapshot {
                 tmux_session: pane.tmux_session.clone(),
                 pane_id: pane.pane_id.clone(),
@@ -272,6 +272,7 @@ mod tests {
             cwd: "/home/wt".into(),
             rows: 1,
             columns: 1,
+            cursor: None,
             capture: capture.map(Into::into),
         }
     }
@@ -316,6 +317,26 @@ mod tests {
         resized.columns = 2;
         let error = replace_pane_observations(&mut observations, world_id, &[resized]).unwrap_err();
         assert_eq!(error.to_string(), "pane capture required for %1");
+        assert_eq!(observations[&world_id][0].render.frame.cells[0].text, "C");
+    }
+
+    #[test]
+    fn cursor_moves_reach_the_snapshot_without_a_new_capture() {
+        let world_id = Uuid::nil().into();
+        let mut observations = std::collections::BTreeMap::new();
+        let mut moved = pane(Some("C"));
+        moved.columns = 2;
+        moved.cursor = Some(wt_control_protocol::PaneCursor { row: 0, column: 1 });
+        replace_pane_observations(&mut observations, world_id, &[moved]).unwrap();
+        assert_eq!(
+            observations[&world_id][0].render.frame.cursor,
+            Some(wt_control_protocol::PaneCursor { row: 0, column: 1 })
+        );
+
+        let mut hidden = pane(None);
+        hidden.columns = 2;
+        replace_pane_observations(&mut observations, world_id, &[hidden]).unwrap();
+        assert_eq!(observations[&world_id][0].render.frame.cursor, None);
         assert_eq!(observations[&world_id][0].render.frame.cells[0].text, "C");
     }
 

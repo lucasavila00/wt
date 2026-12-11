@@ -95,7 +95,10 @@ agent's own session history are the record.
 ## Check on it
 
 - `wt pane show TARGET` prints what it is doing now; `--json` adds a
-  `fingerprint` that changes whenever the screen does.
+  `fingerprint` that changes whenever the screen does, plus `cursor` and
+  `styled_lines` (cell styling). Use `--json` to confirm a picker/menu
+  highlight or cursor position before pressing Enter: a moved highlight
+  changes neither the plain text nor, without styling, the fingerprint.
 - `wt exec task-123 -- cat status.md` reads what it reported.
 - History comes from the agent's own CLI, through `wt exec`. For example,
   opencode:

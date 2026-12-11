@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
-use wt_control_protocol::{MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS};
+use wt_control_protocol::{PaneCursor, MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS};
 
-pub const PROTOCOL_VERSION: u32 = 19;
+pub const PROTOCOL_VERSION: u32 = 20;
 pub const MAX_PANE_OBSERVATIONS: usize = 32;
 pub const MAX_PANE_OBSERVATION_REPORT_BYTES: usize = 2_000_000;
 pub const MAX_PANE_CAPTURE_BYTES: usize = 256 * 1024;
@@ -70,6 +70,11 @@ pub struct PaneObservation {
     pub cwd: String,
     pub rows: u16,
     pub columns: u16,
+    /// Visible cursor cell, 0-based. `None` when the pane hides its cursor.
+    /// Sent on every report, including capture-less ones, so a cursor-only
+    /// move still reaches the host.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cursor: Option<PaneCursor>,
     /// Raw `capture-pane -p -e` output. The relay omits it when the host
     /// already holds this pane's screen at the same fingerprint and size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -101,6 +106,9 @@ pub fn validate_pane_observations(panes: &[PaneObservation]) -> Result<(), Strin
             || !valid_display_text(&pane.cwd, 4096)
             || !(1..=MAX_PANE_FRAME_ROWS).contains(&pane.rows)
             || !(1..=MAX_PANE_FRAME_COLUMNS).contains(&pane.columns)
+            || pane
+                .cursor
+                .is_some_and(|cursor| cursor.row >= pane.rows || cursor.column >= pane.columns)
             || pane
                 .capture
                 .as_ref()
@@ -163,7 +171,7 @@ mod transport_tests {
 
         insta::assert_snapshot!(serde_json::to_string_pretty(&request).unwrap(), @r###"
         {
-          "protocol_version": 19,
+          "protocol_version": 20,
           "operation": "pane_observations",
           "panes": []
         }
