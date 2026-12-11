@@ -65,6 +65,8 @@ Running subagents:
   wt pane wait TARGET --until RE --quiet N    Wait for it, print the screen.
   wt pane show TARGET [--json]                Its screen right now.
   wt pane kill TARGET                         Close it.
+  Long waits belong in a background task/subagent, not the coordinator's
+  main session: keep coordinating and collect the screen when it finishes.
   Read history with the agent's own tools over `wt exec`. `wt skill` prints
   the full guide to coordinating subagents.
 

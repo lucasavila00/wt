@@ -55,10 +55,20 @@ agent's own session history are the record.
    `wt pane send TARGET --enter "your message"`.
 2. Check it arrived: `wt pane show TARGET` and look for your text on the
    screen.
-3. Wait for the reply in the background:
-   `wt pane wait TARGET --until 'TEXT' --timeout 1800`. Spinners, clocks and
-   progress bars change the screen every second, so `--quiet` never fires
-   while one is drawn; use it only for programs that stop drawing.
+3. Wait for the reply without blocking your session. Never run a
+   foreground `wt pane wait` longer than ~30 seconds in your own session:
+   you are the coordinator, and a blocked session cannot coordinate. For a
+   long wait, run it as a background job/task/monitor/subagent, redirecting
+   its output to a file, keep coordinating, and collect the printed screen
+   when the wait finishes, e.g.:
+   `wt pane wait TARGET --until 'TEXT' --timeout 1800 > wait.out 2>&1`
+   in the background, then read `wait.out` (or `wt pane show TARGET`) on
+   completion. Do not pipe a foreground wait through `tail`/`head`: it hides
+   progress while waiting, and an interrupt loses the printed screen.
+   Spinners, clocks and progress bars change the screen every second, so
+   `--quiet` never fires while one is drawn; use it only for programs that
+   stop drawing, and prefer `--until 'TEXT'` for idle text. A background
+   wait exits 124 on timeout and 1 when the pane is gone.
 4. Read the reply: `wt pane show TARGET`. Only the visible screen is there;
    anything that scrolled off is in the program's history on disk.
 
@@ -99,6 +109,9 @@ and every world it created, so collect everything you need first.
 
 ## Rules
 
+- Never block your session waiting: no foreground `wt pane wait` longer than
+  ~30 seconds. Run long waits in a background task/monitor/subagent, keep
+  coordinating, and collect the screen when they finish.
 - Never paste secrets into a pane. Copy credential files with `wt cp` only when
   the task needs them.
 - Check the result yourself (tests, diff, CI) before you report it as done.
