@@ -90,6 +90,20 @@ fn selects_panes_by_id_index_or_name() {
 }
 
 #[test]
+fn send_show_change_detection_sees_text_and_color_changes() {
+    let before = pane("%1", 0, "opencode").render;
+    assert!(!screen_changed(&before, &before.clone()));
+
+    let mut typed = before.clone();
+    typed.frame.cells[0].text = "/".to_owned();
+    assert!(screen_changed(&before, &typed));
+
+    let mut highlighted = before.clone();
+    highlighted.frame.cells[0].inverse = true;
+    assert!(screen_changed(&before, &highlighted));
+}
+
+#[test]
 fn screen_text_keeps_wide_characters_whole_and_trims_rows() {
     let frame = frame(&["日本 ok", "   ", "> done  "], 12);
     assert_eq!(screen_lines(&frame), ["日本 ok", "", "> done"]);

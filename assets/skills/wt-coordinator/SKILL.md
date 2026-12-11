@@ -51,10 +51,14 @@ agent's own session history are the record.
 
 ## Send a message and read the reply
 
-1. Send it:
-   `wt pane send TARGET --enter "your message"`.
-2. Check it arrived: `wt pane show TARGET` and look for your text on the
-   screen.
+1. Send it and see its effect:
+   `wt pane send TARGET --enter "your message" --show`.
+   `--show` waits until the observed screen changes, then prints it. A plain
+   `wt pane show` right after a plain `send` can still print the pre-send
+   screen, because observations lag the guest by a relay poll or so; do not
+   act on it or re-send on that basis.
+2. Check it arrived: look for your text on the screen `--show` printed (or
+   run `wt pane show TARGET` later, once the effect has had time to arrive).
 3. Wait for the reply without blocking your session. Never run a
    foreground `wt pane wait` longer than ~30 seconds in your own session:
    you are the coordinator, and a blocked session cannot coordinate. For a

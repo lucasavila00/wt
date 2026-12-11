@@ -140,13 +140,16 @@ lists their IDs.
 | `wt pane ls [--json]` | Lists observed panes: `target`, `context`, `world`, `pane_id`, `window_index`, `window_name`, `cwd`, `rows`, `columns`. |
 | `wt pane show TARGET [--json]` | Prints the current screen. JSON has `target`, `pane_id`, `cwd`, `rows`, `columns`, `fingerprint` and `lines`. |
 | `wt pane new WORLD [--name N] [--cwd DIR] [--json] -- CMD...` | Opens a window with the user's shell, types the command, and prints the `CONTEXT.WORLD:%ID` target. |
-| `wt pane send TARGET [--key KEY]... [--enter] [TEXT\|-]` | Types text literally, then presses keys from an allow-list (`Enter`, `Escape`, `Tab`, arrows, `C-a`..`C-z`, `F1`..`F12`, ...). |
+| `wt pane send TARGET [--key KEY]... [--enter] [--show] [TEXT\|-]` | Types text literally, then presses keys from an allow-list (`Enter`, `Escape`, `Tab`, arrows, `C-a`..`C-z`, `F1`..`F12`, ...). With `--show`, waits until the observed screen changes (up to 5s), then prints it. |
 | `wt pane wait TARGET [--quiet S] [--until RE] [--timeout S] [--json]` | Returns when the screen is unchanged for `S` seconds or a line matches `RE`, printing it; exits 124 on timeout and 1 when the pane is gone. |
 | `wt pane kill TARGET` | Closes the pane. |
 
 `ls`, `show` and `wait` read the server's latest observation, so they need no
 SSH. `new`, `send` and `kill` run the guest `wtg pane` helper over the world's
-SSH. From inside a world, the `host` context sees only the panes of worlds that
+SSH. Observations lag the guest by up to one relay poll, so a plain `show`
+right after a plain `send` can still print the pre-send screen; use
+`send --show` when the next step depends on the send's effect, and `wait` to
+let a program settle. From inside a world, the `host` context sees only the panes of worlds that
 world created.
 
 `wt skill` prints a skill that teaches an agent to coordinate subagents with

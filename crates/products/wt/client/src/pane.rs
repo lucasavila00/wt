@@ -11,12 +11,17 @@ use std::time::{Duration, Instant};
 use unicode_width::UnicodeWidthStr;
 use wt_client::config::{ClientConfig, Context};
 use wt_client::remote::{self, Access};
-use wt_control_protocol::{ApiRequest, Operation, PaneFrame, PaneObservation, Response, WorldName};
+use wt_control_protocol::{
+    ApiRequest, Operation, PaneFrame, PaneObservation, PaneRender, Response, WorldName,
+};
 
 /// The Byobu session WT observes and opens panes in.
 const SESSION: &str = "wt-host";
 const WTG: &str = "/usr/local/bin/wtg";
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
+/// How long `pane send --show` waits for the relay to report the send's effect:
+/// one relay poll (up to 2.5s of jitter) plus time for the program to react.
+const CHANGE_TIMEOUT: Duration = Duration::from_secs(5);
 /// Exit status of `wt pane wait` when the timeout passes, like `timeout(1)`.
 const WAIT_TIMEOUT: i32 = 124;
 
@@ -61,6 +66,9 @@ pub(crate) enum PaneCommand {
         /// Press Enter after the text and keys.
         #[arg(long)]
         enter: bool,
+        /// Wait until the observed screen changes, then print it like `show`.
+        #[arg(long)]
+        show: bool,
         /// Press a key after the text: Enter, Escape, Tab, Up, C-c, F1, ...
         #[arg(long = "key", value_name = "KEY")]
         keys: Vec<String>,
@@ -132,6 +140,7 @@ pub(crate) fn run(config: &ClientConfig, command: PaneCommand) -> Result<i32> {
         PaneCommand::Send {
             target,
             enter,
+            show,
             mut keys,
             text,
         } => {
@@ -153,9 +162,14 @@ pub(crate) fn run(config: &ClientConfig, command: PaneCommand) -> Result<i32> {
                 bail!("nothing to send; give TEXT, --key or --enter");
             }
             let pane = Pane::resolve(config, &target)?;
+            let before = pane.observation.render.clone();
             let mut command = helper(&["send", SESSION, &pane.observation.pane_id]);
             command.extend(keys);
             pane.guest(config, command, text.as_bytes())?;
+            if show {
+                let pane = wait_for_change(&pane, &before)?;
+                print_screen(&pane, false)?;
+            }
         }
         PaneCommand::Wait {
             target,
@@ -427,6 +441,46 @@ fn open(
     }
     println!("{target}");
     Ok(())
+}
+
+/// Polls the server's observations until the pane's render differs from
+/// `before`, so a screen printed after `pane send` is never the pre-send one.
+/// On timeout the latest observation is returned as-is; the send already
+/// landed in the guest, so this must not fail or invite a retry.
+fn wait_for_change<'a>(pane: &Pane<'a>, before: &PaneRender) -> Result<Pane<'a>> {
+    let deadline = Instant::now() + CHANGE_TIMEOUT;
+    let mut latest = Pane {
+        context: pane.context,
+        observation: pane.observation.clone(),
+    };
+    loop {
+        let panes = world_panes(pane.context, &pane.observation.world_name)?;
+        let Some(next) = panes
+            .into_iter()
+            .find(|candidate| candidate.pane_id == pane.observation.pane_id)
+        else {
+            bail!("pane {} is gone", pane.target());
+        };
+        latest.observation = next;
+        if screen_changed(before, &latest.observation.render) {
+            return Ok(latest);
+        }
+        if Instant::now() >= deadline {
+            eprintln!(
+                "wt: screen of {} did not change within {}s",
+                pane.target(),
+                CHANGE_TIMEOUT.as_secs()
+            );
+            return Ok(latest);
+        }
+        std::thread::sleep(POLL_INTERVAL);
+    }
+}
+
+/// A changed frame, color-only changes included: the render carries the cells'
+/// colors and styles, unlike the text fingerprint printed by `show --json`.
+fn screen_changed(before: &PaneRender, after: &PaneRender) -> bool {
+    before != after
 }
 
 fn wait(
