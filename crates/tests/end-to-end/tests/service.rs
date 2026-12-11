@@ -157,6 +157,56 @@ fn get_reconciles_only_the_requested_world() {
 }
 
 #[test]
+fn get_returns_the_stored_world_while_an_operation_is_active() {
+    let temp = TempDir::new().unwrap();
+    let Response::World { world: created } = service(&temp, Worker::default())
+        .execute("tester", Operation::CreateWorld(create("sample")))
+        .unwrap()
+    else {
+        panic!()
+    };
+    let operations = Operations::default();
+    let worker = Worker {
+        stopped: true,
+        ..Worker::default()
+    };
+    let inspections = worker.inspections.clone();
+    let service = Service::new(
+        Store::open(&temp.path().join("worlds.db")).unwrap(),
+        worker,
+        Gateway::default(),
+        operations.clone(),
+        64 * 1024,
+    );
+    let operation = operations.try_lock_world(created.world_id).unwrap();
+
+    let Response::World { world: fetched } = service
+        .execute(
+            "tester",
+            Operation::GetWorld {
+                name: WorldName::parse("sample").unwrap(),
+            },
+        )
+        .unwrap()
+    else {
+        panic!()
+    };
+    assert_eq!(fetched, created);
+    assert_eq!(inspections.load(Ordering::SeqCst), 0);
+
+    let error = service
+        .execute(
+            "tester",
+            Operation::StopWorld {
+                world_id: created.world_id,
+            },
+        )
+        .unwrap_err();
+    assert_eq!(error.code, wt_control_protocol::ErrorCode::Conflict);
+    drop(operation);
+}
+
+#[test]
 fn worlds_share_capacity() {
     let temp = TempDir::new().unwrap();
     let service = Service::with_capacity_limit(
