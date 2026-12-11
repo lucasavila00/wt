@@ -16,7 +16,8 @@ Before changing `wt shell` terminal behavior, trace `SessionSet` in
 
 Do not claim that a shell UI change requires additional polling, threads,
 connections, or parsing without first identifying the existing owner and
-lifecycle in these code paths. When reviewing an ADR, verify its architectural
-premise against the owning code, not only against the proposed implementation.
+lifecycle in these code paths. When reviewing a design proposal, verify its
+architectural premise against the owning code, not only against the proposed
+implementation.
 For a shared resource, identify who can change its logical owner, how long the
 mapping is valid, and how invalidation is detected.

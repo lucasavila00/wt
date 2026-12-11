@@ -90,7 +90,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
   that need attention, red for errors, and green for successful or healthy
   states. Keep essential meaning in text or symbols; color only reinforces it.
   Text, list, and form selections may reverse terminal defaults for theme-safe
-  contrast as established by ADR 0038.
+  contrast.
 - Match verification to the files changed. Documentation-only changes need no Rust
   checks. For shell scripts, run `bash -n` on the changed scripts and targeted
   behavior checks; run ShellCheck when available.
