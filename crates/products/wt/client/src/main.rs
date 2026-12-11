@@ -23,8 +23,44 @@ const TEST_SERVER_WARNING: &str = "WARNING: WT E2E TEST SERVER — test fixtures
 #[cfg(test)]
 use git_author::{parse_git_config_value, required_git_config_error};
 
+/// What an agent or script needs to drive `wt` without the TUI.
+const GUIDE: &str = "\
+A world is a KVM virtual machine with its own disk, reached over SSH as user
+`wt`. It keeps its disk until `wt rm`. Inside it you have passwordless sudo,
+git, Byobu and tmux; install anything else you need.
+
+Names:
+  World names are 1-63 lowercase letters, digits and hyphens, unique on the
+  server. Commands take `WORLD` or `CONTEXT.WORLD` (`wt ls` shows both).
+
+Scripting:
+  wt new NAME --json            Create (default 2 vCPU, 4096 MiB, 32 GiB) and
+                                print the world as JSON; takes a few minutes.
+  wt ls --json                  Every world: name, target, status, ssh_alias.
+  wt exec NAME -- CMD ARGS...   Run CMD in the guest home; exits with CMD's
+                                status, or 255 when wt or SSH failed first.
+                                Use `sh -c '...'` for pipes, `~` or `$VARS`.
+  wt cp [-r] SRC... DEST        Copy files; the world side is NAME:PATH.
+  wt rm NAME                    Delete the world and its disk. Irreversible.
+  ssh CONTEXT.NAME-direct       Plain OpenSSH after `wt sync`.
+  Without a terminal, `wt new` never attaches; --json output is stable.
+
+Worlds inside worlds:
+  `wt` is preinstalled in every world with one context, `host`. There it
+  creates, lists, runs commands in and deletes only the worlds this world
+  created; deleting a world also deletes every world it created. Hand a
+  sub-agent its own world with `wt new NAME --json`, then drive it with
+  `wt exec` and `wt cp`.
+
+Run `wt help COMMAND` for each command's options.";
+
 #[derive(Debug, Parser)]
-#[command(name = "wt", version = wt_control_protocol::BUILD_DESCRIPTION)]
+#[command(
+    name = "wt",
+    version = wt_control_protocol::BUILD_DESCRIPTION,
+    about = "Create and use isolated development worlds (KVM virtual machines).",
+    after_help = GUIDE
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -167,7 +203,7 @@ fn run(command: Command) -> Result<i32> {
             let context = created.context;
             let world = created.world;
             if json {
-                print_json(&world_json(&context, &world, None))?;
+                print_json(&world_json(&context, &world, None, None))?;
                 return Ok(0);
             }
             println!(
@@ -207,7 +243,14 @@ fn run(command: Command) -> Result<i32> {
                 let worlds = report
                     .worlds
                     .iter()
-                    .map(|item| world_json(&item.context, &item.world, item.disk_usage_bytes))
+                    .map(|item| {
+                        world_json(
+                            &item.context,
+                            &item.world,
+                            item.disk_usage_bytes,
+                            item.created_by.as_deref(),
+                        )
+                    })
                     .collect::<Vec<_>>();
                 print_json(&worlds)?;
             } else {
@@ -294,7 +337,7 @@ fn run(command: Command) -> Result<i32> {
             };
             warn_if_sync_skipped(&config)?;
             if json {
-                print_json(&world_json(&context.name, &world, None))?;
+                print_json(&world_json(&context.name, &world, None, None))?;
             } else {
                 println!("started {}.{} ({})", context.name, world_name, world.status);
             }
@@ -321,7 +364,7 @@ fn run(command: Command) -> Result<i32> {
             };
             warn_if_sync_skipped(&config)?;
             if json {
-                print_json(&world_json(&context.name, &world, None))?;
+                print_json(&world_json(&context.name, &world, None, None))?;
             } else {
                 println!("stopped {}.{} ({})", context.name, world_name, world.status);
             }
@@ -392,12 +435,14 @@ struct WorldJson<'a> {
     guest_ip: Option<&'a str>,
     last_error: Option<&'a str>,
     ssh_alias: Option<String>,
+    created_by: Option<&'a str>,
 }
 
 fn world_json<'a>(
     context: &'a str,
     world: &'a wt_control_protocol::World,
     disk_usage_bytes: Option<u64>,
+    created_by: Option<&'a str>,
 ) -> WorldJson<'a> {
     let target = format!("{context}.{}", world.name);
     let has_ssh = matches!(
@@ -417,6 +462,7 @@ fn world_json<'a>(
         disk_usage_bytes,
         guest_ip: world.guest_ip.as_deref(),
         last_error: world.last_error.as_deref(),
+        created_by,
     }
 }
 

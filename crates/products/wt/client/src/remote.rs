@@ -49,7 +49,10 @@ impl Access {
             .context("write temporary known-hosts file")?;
 
         let mut settings = guest_settings(context, ssh, &target, &ssh_quote(file.path()))?;
-        if matches!(context.kind, ContextKind::BareMetalLocal) {
+        if matches!(
+            context.kind,
+            ContextKind::BareMetalLocal | ContextKind::ParentWorld
+        ) {
             settings.push(("ProxyJump", "none".to_owned()));
         }
         settings.push(("RemoteCommand", "none".to_owned()));

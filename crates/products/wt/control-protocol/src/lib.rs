@@ -21,6 +21,8 @@ pub use validation::{InvalidWorldName, WorldName};
 pub use wt_world::WorldId;
 
 pub const PROTOCOL_VERSION: u32 = 24;
+/// Host vsock port where worlds reach the control API as their own owner.
+pub const CONTROL_VSOCK_PORT: u32 = 18018;
 pub const BUILD_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const GIT_COMMIT_SHA: &str = env!("WT_GIT_COMMIT_SHA");
 pub const BUILD_DESCRIPTION: &str = concat!(

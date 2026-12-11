@@ -317,6 +317,7 @@ pub(crate) fn sync_inventory(worlds: &[World]) -> Result<(), String> {
             .map(|world| wt_client::inventory::ContextWorld {
                 context: "local".into(),
                 disk_usage_bytes: None,
+                created_by: None,
                 world,
             })
             .collect::<Vec<_>>(),

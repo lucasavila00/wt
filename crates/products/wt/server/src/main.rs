@@ -97,6 +97,7 @@ fn run_server() -> Result<()> {
     .map_err(anyhow::Error::msg)?;
     let worker = guest_worker;
     let gateway = open_gateway()?;
+    let control_resolver = world_resolver.clone();
     wt_observation::start_vsock(
         gateway.clone(),
         server_config.observation.vsock_port,
@@ -106,19 +107,40 @@ fn run_server() -> Result<()> {
                 .map_err(anyhow::Error::msg)
         },
     )?;
-    let context = DaemonContext {
+    create_world_keys_dir(&state.world_keys_dir())?;
+    let context = std::sync::Arc::new(DaemonContext {
         state,
         operations,
         worker,
         gateway,
-        owner,
         capacity_limit,
         test_server,
-    };
+    });
 
+    let world_context = std::sync::Arc::clone(&context);
+    daemon::serve_vsock(
+        wt_control_protocol::CONTROL_VSOCK_PORT,
+        move |cid| {
+            control_resolver
+                .world_id_for_vsock_cid(cid)
+                .map_err(anyhow::Error::msg)
+        },
+        move |owner, request, progress| {
+            handle_daemon_request(&world_context, owner, request, progress)
+        },
+    )?;
     daemon::serve(Path::new(CONTROL_SOCKET_PATH), move |request, progress| {
-        handle_daemon_request(&context, request, progress)
+        handle_daemon_request(&context, &owner, request, progress)
     })
+}
+
+fn create_world_keys_dir(path: &Path) -> Result<()> {
+    use std::os::unix::fs::DirBuilderExt;
+    match std::fs::DirBuilder::new().mode(0o700).create(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(error).with_context(|| format!("create {}", path.display())),
+    }
 }
 
 fn open_gateway() -> Result<wt_observation::Gateway> {
@@ -130,13 +152,13 @@ struct DaemonContext {
     operations: Operations,
     worker: wt_guest::host::Worker<LibvirtProvider>,
     gateway: wt_observation::Gateway,
-    owner: String,
     capacity_limit: wt_workload_registry::Resources,
     test_server: bool,
 }
 
 fn handle_daemon_request(
     context: &DaemonContext,
+    owner: &str,
     request: ApiRequest,
     progress: &mut dyn std::io::Write,
 ) -> ApiResponse {
@@ -149,10 +171,11 @@ fn handle_daemon_request(
             context.gateway.clone(),
             context.operations.clone(),
             context.capacity_limit,
-        );
+        )
+        .with_world_keys_dir(context.state.world_keys_dir());
         Ok::<_, anyhow::Error>(wt_server::handle_request_with_progress(
             &service,
-            &context.owner,
+            owner,
             request,
             context.test_server,
             progress,

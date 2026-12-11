@@ -1,0 +1,56 @@
+---
+source: crates/products/wt/client/src/tests.rs
+expression: "Cli::command().render_help().to_string()"
+---
+Create and use isolated development worlds (KVM virtual machines).
+
+Usage: wt <COMMAND>
+
+Commands:
+  new          Create a world and wait until it accepts SSH
+  ls           List worlds across every configured context
+  rm           Remove a world
+  rename       Change a world's name without changing its identity or disk
+  start        Start a stopped world
+  stop         Stop a guest
+  exec         Run a command in a world and exit with its status (255 when wt or SSH fails before the command runs)
+  cp           Copy files between the workstation and a world, preserving modes
+  code         Open a world in VS Code Remote-SSH
+  ssh          Synchronize SSH aliases and connect to a world
+  shell        Open the persistent world terminal workspace
+  sync         Update managed OpenSSH inventory
+  diagnostics  Show client and configured server build identities
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help
+  -V, --version  Print version
+
+A world is a KVM virtual machine with its own disk, reached over SSH as user
+`wt`. It keeps its disk until `wt rm`. Inside it you have passwordless sudo,
+git, Byobu and tmux; install anything else you need.
+
+Names:
+  World names are 1-63 lowercase letters, digits and hyphens, unique on the
+  server. Commands take `WORLD` or `CONTEXT.WORLD` (`wt ls` shows both).
+
+Scripting:
+  wt new NAME --json            Create (default 2 vCPU, 4096 MiB, 32 GiB) and
+                                print the world as JSON; takes a few minutes.
+  wt ls --json                  Every world: name, target, status, ssh_alias.
+  wt exec NAME -- CMD ARGS...   Run CMD in the guest home; exits with CMD's
+                                status, or 255 when wt or SSH failed first.
+                                Use `sh -c '...'` for pipes, `~` or `$VARS`.
+  wt cp [-r] SRC... DEST        Copy files; the world side is NAME:PATH.
+  wt rm NAME                    Delete the world and its disk. Irreversible.
+  ssh CONTEXT.NAME-direct       Plain OpenSSH after `wt sync`.
+  Without a terminal, `wt new` never attaches; --json output is stable.
+
+Worlds inside worlds:
+  `wt` is preinstalled in every world with one context, `host`. There it
+  creates, lists, runs commands in and deletes only the worlds this world
+  created; deleting a world also deletes every world it created. Hand a
+  sub-agent its own world with `wt new NAME --json`, then drive it with
+  `wt exec` and `wt cp`.
+
+Run `wt help COMMAND` for each command's options.

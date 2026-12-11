@@ -6,6 +6,7 @@ fn item(context: &str, name: &str, status: WorldStatus) -> ContextWorld {
     ContextWorld {
         context: context.to_owned(),
         disk_usage_bytes: None,
+        created_by: None,
         world: World {
             world_id: Uuid::new_v4().into(),
             name: WorldName::parse(name).unwrap(),
@@ -223,8 +224,13 @@ fn serializes_world_json() {
     stopped.world.world_id = Uuid::nil().into();
     stopped.world.last_error = Some("guest stopped".to_owned());
     let worlds = [
-        world_json(&running.context, &running.world, Some(1_610_612_736)),
-        world_json(&stopped.context, &stopped.world, None),
+        world_json(
+            &running.context,
+            &running.world,
+            Some(1_610_612_736),
+            Some("parent"),
+        ),
+        world_json(&stopped.context, &stopped.world, None, None),
     ];
     insta::assert_snapshot!(serde_json::to_string_pretty(&worlds).unwrap(), @r#"
     [
@@ -240,7 +246,8 @@ fn serializes_world_json() {
         "disk_usage_bytes": 1610612736,
         "guest_ip": "192.0.2.10",
         "last_error": null,
-        "ssh_alias": "lab.scratch-direct"
+        "ssh_alias": "lab.scratch-direct",
+        "created_by": "parent"
       },
       {
         "context": "lab",
@@ -254,7 +261,8 @@ fn serializes_world_json() {
         "disk_usage_bytes": null,
         "guest_ip": null,
         "last_error": "guest stopped",
-        "ssh_alias": null
+        "ssh_alias": null,
+        "created_by": null
       }
     ]
     "#);
@@ -287,4 +295,28 @@ fn reports_build_identity_mismatches() {
     assert_eq!(build_status(&client, &server), "match");
     server.commit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_owned();
     assert_eq!(build_status(&client, &server), "MISMATCH");
+}
+
+#[test]
+fn top_level_help_guides_agents() {
+    use clap::CommandFactory;
+    insta::assert_snapshot!(Cli::command().render_help().to_string());
+}
+
+#[test]
+fn listing_names_the_world_that_created_a_world() {
+    let mut child = item("host", "child", WorldStatus::Running);
+    child.created_by = Some("parent".to_owned());
+    let mut failed = item("host", "failed", WorldStatus::Error);
+    failed.created_by = Some("parent".to_owned());
+    insta::assert_snapshot!(format_worlds(&[
+        item("host", "parent", WorldStatus::Running),
+        child,
+        failed
+    ]), @r###"
+    CONTEXT  NAME    STATUS   RESOURCES         DETAIL
+    host     parent  running  2 CPU · 4G · 32G  -
+    host     child   running  2 CPU · 4G · 32G  created by parent
+    host     failed  error    2 CPU · 4G · 32G  created by parent; world failed; run `wt rm host.failed`
+    "###);
 }

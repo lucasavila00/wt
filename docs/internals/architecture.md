@@ -14,7 +14,10 @@ wts ── wt-libvirt-kvm ── KVM + QEMU guest agent ── guest
                                                   └─ wtg + Byobu (tmux) + SSH
 ```
 
-`wts` owns guests. The control plane has no TCP listener. Local and remote API
+`wts` owns guests. The control plane has no TCP listener. Worlds reach the
+same API on host vsock port 18018 through `wtg control`; `wts` identifies the
+caller by vsock CID and scopes the request to the worlds that world created
+(ADR 0089). Local and remote API
 bridges send one versioned JSON request over stdio to the protected server
 socket. The protocol carries world resources, a Git author for guest convenience,
 server information, server-owned terminal-pane observations, and streamed
@@ -82,6 +85,7 @@ there is no migration path for prior installs.
 - Server configuration: `/etc/wt/server.toml`
 - Capacity configuration: `/etc/wt/capacity.toml`
 - Registry: `~/.local/state/wt/instances.db`
+- World SSH public keys: `~/.local/state/wt/world-keys/`
 - KVM machine files: the configured libvirt worlds directories
 
 Each registry record is a guest with its resources, backend, disk, and SSH

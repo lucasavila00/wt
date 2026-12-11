@@ -11,6 +11,7 @@ COMMANDS:
     help     Print this help message
     relay    Run the guest pane-observation relay
     pane     Guest Byobu pane helpers
+    control  Relay one control request on stdin to the host server (used by `wt`)
 ";
 
 fn main() {
@@ -37,10 +38,40 @@ fn run(mut args: Vec<OsString>) -> Result<()> {
             wt_observation::relay_command::run_from(args)
         }
         Some("pane") => run_pane(&args[2..]),
+        Some("control") => {
+            if args.len() != 2 {
+                bail!("usage: wtg control");
+            }
+            relay_control(std::io::stdin().lock(), std::io::stdout().lock())
+        }
         Some(other) => bail!("unknown guest command {other:?}; run `wtg help` for usage"),
         None => bail!("missing guest command; run `wtg help` for usage"),
     }
 }
+
+/// Forwards one control request to the host's `wts` over vsock. The host
+/// knows which world is calling from the connection itself.
+fn relay_control(mut input: impl std::io::Read, mut output: impl std::io::Write) -> Result<()> {
+    use wt_observation::DuplexStream as _;
+    let mut request = Vec::new();
+    input
+        .read_to_end(&mut request)
+        .context("read control request")?;
+    let mut stream = wt_observation::VsockStream::connect(
+        HOST_VSOCK_CID,
+        wt_control_protocol::CONTROL_VSOCK_PORT,
+    )
+    .context("connect to the host WT server over vsock")?;
+    std::io::Write::write_all(&mut stream, &request).context("send control request")?;
+    stream
+        .shutdown_stream(std::net::Shutdown::Write)
+        .context("finish control request")?;
+    std::io::copy(&mut stream, &mut output).context("receive control response")?;
+    Ok(())
+}
+
+/// vsock CID of the host, from a guest's point of view.
+const HOST_VSOCK_CID: u32 = 2;
 
 fn run_pane(args: &[OsString]) -> Result<()> {
     match args {
@@ -129,7 +160,7 @@ mod tests {
 
     #[test]
     fn top_level_help_lists_public_guest_commands() {
-        insta::assert_snapshot!(HELP, @r#"
+        insta::assert_snapshot!(HELP, @"
         WT guest runtime
 
         USAGE:
@@ -139,7 +170,8 @@ mod tests {
             help     Print this help message
             relay    Run the guest pane-observation relay
             pane     Guest Byobu pane helpers
-        "#);
+            control  Relay one control request on stdin to the host server (used by `wt`)
+        ");
     }
 
     #[test]

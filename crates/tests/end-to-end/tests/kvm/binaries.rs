@@ -22,6 +22,8 @@ pub(crate) fn prepare_test_binaries(workspace: &Path, destination: &Path) {
         "guest",
         "--bin",
         "wtg",
+        "--bin",
+        "wt",
     );
     build_guest.current_dir(workspace);
     run(build_guest, "build static KVM guest runtime");
@@ -31,6 +33,9 @@ pub(crate) fn prepare_test_binaries(workspace: &Path, destination: &Path) {
     let source = workspace.join("target").join(MUSL_TARGET).join("debug/wtg");
     assert_static(&source, "wtg");
     fs::copy(source, destination.join("wtg")).unwrap();
+    let source = workspace.join("target").join(MUSL_TARGET).join("debug/wt");
+    assert_static(&source, "wt");
+    fs::copy(source, destination.join("guest-wt")).unwrap();
 }
 
 fn assert_static(path: &Path, name: &str) {

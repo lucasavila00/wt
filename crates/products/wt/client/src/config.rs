@@ -17,7 +17,12 @@ pub struct Context {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ContextKind {
     BareMetalLocal,
-    BareMetalSsh { host: String },
+    BareMetalSsh {
+        host: String,
+    },
+    /// From inside a world: the host's server, reached over vsock. Requests run
+    /// as this world, so they see only the worlds it created.
+    ParentWorld,
 }
 
 #[derive(Deserialize)]
@@ -32,6 +37,7 @@ struct ConfigFile {
 enum ContextFile {
     BareMetalLocal { name: String },
     BareMetalSsh { name: String, host: String },
+    ParentWorld { name: String },
 }
 
 impl ClientConfig {
@@ -63,6 +69,7 @@ impl ClientConfig {
                     validate_ssh_host(&name, &host)?;
                     (name, ContextKind::BareMetalSsh { host })
                 }
+                ContextFile::ParentWorld { name } => (name, ContextKind::ParentWorld),
             };
             validate_context_name(&name)?;
             if !names.insert(name.clone()) {
@@ -117,11 +124,12 @@ mod tests {
         let path = temp.path().join("config.toml");
         std::fs::write(
             &path,
-            "version = 1\n[[contexts]]\nname = \"local\"\nkind = \"bare_metal_local\"\n[[contexts]]\nname = \"lab\"\nkind = \"bare_metal_ssh\"\nhost = \"wt-lab\"\n",
+            "version = 1\n[[contexts]]\nname = \"local\"\nkind = \"bare_metal_local\"\n[[contexts]]\nname = \"lab\"\nkind = \"bare_metal_ssh\"\nhost = \"wt-lab\"\n[[contexts]]\nname = \"host\"\nkind = \"parent_world\"\n",
         )
         .unwrap();
         let config = ClientConfig::load_from(&path).unwrap();
-        assert_eq!(config.contexts.len(), 2);
+        assert_eq!(config.contexts.len(), 3);
+        assert_eq!(config.contexts[2].kind, ContextKind::ParentWorld);
         assert_eq!(
             config.contexts[1].kind,
             ContextKind::BareMetalSsh {

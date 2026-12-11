@@ -16,7 +16,7 @@ mod guest;
 pub mod host;
 
 pub use guest::*;
-pub use host::{WorldInspection, WorldProvisionSpec};
+pub use host::{WorldInspection, WorldKey, WorldProvisionSpec, WORLD_KEY_PATH};
 
 fn write_creation_timing(
     log: &mut dyn Write,
