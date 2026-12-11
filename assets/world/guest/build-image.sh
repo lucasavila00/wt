@@ -9,7 +9,14 @@ set -eu
 install -m 0755 /var/tmp/wt-guest-shell /usr/local/bin/wt-guest-shell
 install -m 0755 /var/tmp/wt-guest-prepare /usr/local/libexec/wt-guest-prepare
 install -m 0755 /var/tmp/wtg /usr/local/bin/wtg
+# install -d owns only the last directory, so create each parent explicitly;
+# otherwise ~/.local and ~/.local/state are left owned by root.
+install -d -m 0755 -o "$WT_USER" -g "$WT_GROUP" \
+    "$WT_HOME/.local" "$WT_HOME/.local/state"
 install -d -m 0700 -o "$WT_USER" -g "$WT_GROUP" "$WT_HOME/.local/state/wt"
+for dir in "$WT_HOME/.local" "$WT_HOME/.local/state"; do
+    test "$(stat -c '%u:%g' "$dir")" = "$WT_UID:$WT_GID"
+done
 
 dpkg-query -W -f='${Package}\t${Version}\n' \
     ca-certificates git openssh-server byobu tmux qemu-guest-agent |
