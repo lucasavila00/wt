@@ -1,23 +1,9 @@
 use super::*;
 use crossterm::event::{KeyEvent, MouseEvent};
 use uuid::Uuid;
-use wt_control_protocol::WorldName;
 
 fn world(name: &str) -> ShellWorld {
-    let (context, world) = name.split_once('.').unwrap();
-    ShellWorld {
-        identity: WorldIdentity {
-            context: context.into(),
-            world_id: Uuid::new_v4().into(),
-        },
-        name: name.into(),
-        world_name: WorldName::parse(world).unwrap(),
-        control_alias: format!("{name}-direct"),
-        status: wt_control_protocol::WorldStatus::Running,
-        resources: "2 CPU · 4G · 1G/32G disk".into(),
-        detail: "-".into(),
-        ssh_notice: None,
-    }
+    ShellWorld::test(name, Uuid::new_v4().as_u128())
 }
 
 fn key(code: KeyCode) -> Event {
@@ -53,7 +39,7 @@ fn mouse_wheel_scrolls_results_and_click_uses_the_visible_row() {
     assert_eq!(picker.offset, 1);
     assert!(matches!(
         picker.handle_event(&mouse(MouseEventKind::Down(MouseButton::Left)), area),
-        PickerEvent::Select(ShellWorld { ref name, .. }) if name == "local.world-1"
+        PickerEvent::Select(world) if world.name == "local.world-1"
     ));
 }
 

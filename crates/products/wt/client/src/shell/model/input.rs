@@ -21,8 +21,7 @@ impl ShellModel {
     }
 
     fn handle_control_key(&mut self, key: KeyEvent, area: Rect) -> InputRoute {
-        if key.code == KeyCode::F(5) && self.has_worlds() && self.worlds[self.active].is_openable()
-        {
+        if key.code == KeyCode::F(5) && self.has_worlds() {
             self.control.close();
             self.world_menu = None;
             self.mode = Mode::World;
@@ -46,10 +45,8 @@ impl ShellModel {
                 return InputRoute::Consumed;
             }
             if key.code == KeyCode::Enter && key.modifiers == KeyModifiers::NONE {
-                if self.worlds[self.active].is_openable() {
-                    self.control.close();
-                    self.mode = Mode::World;
-                }
+                self.control.close();
+                self.mode = Mode::World;
                 return InputRoute::Consumed;
             }
         }
@@ -186,8 +183,7 @@ impl ShellModel {
             return (changed, action.map(route));
         };
         self.active = index;
-        if mouse.kind == MouseEventKind::Down(MouseButton::Left) && self.worlds[index].is_openable()
-        {
+        if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
             self.mode = Mode::World;
         }
         (true, Some(InputRoute::Consumed))

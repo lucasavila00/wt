@@ -58,6 +58,49 @@ fn mouse(column: u16, row: u16) -> MouseEvent {
 }
 
 #[test]
+fn failed_generation_sync_leaves_model_and_sessions_unchanged() {
+    let temp = tempfile::tempdir().unwrap();
+    std::env::set_var("HOME", temp.path());
+    let config = wt_client::config::ClientConfig {
+        contexts: vec![wt_client::config::Context {
+            name: "local".into(),
+            kind: wt_client::config::ContextKind::BareMetalLocal,
+        }],
+    };
+    let kept = ShellWorld::test("local.kept", 1);
+    let mut model = ShellModel::new(vec![kept.clone()]);
+    let preset = wt_control_protocol::ResourceCapacity {
+        reserved: wt_control_protocol::Resources {
+            vcpus: 3,
+            memory_mib: 3072,
+            disk_gib: 5,
+        },
+        total: Default::default(),
+    };
+    model.control_mut().set_capacity(preset);
+    let mut sessions = SessionSet::start(4, 20).unwrap();
+
+    let mut broken = ShellWorld::test("local.broken", 2).source;
+    broken.world.ssh.as_mut().unwrap().host_keys.clear();
+    let result = apply_generation(
+        &config,
+        &mut sessions,
+        &mut model,
+        vec![broken],
+        Default::default(),
+        Default::default(),
+        4,
+        20,
+    );
+
+    assert!(result.is_err());
+    assert_eq!(model.worlds().len(), 1);
+    assert_eq!(model.worlds()[0].name, "local.kept");
+    assert_eq!(model.control().capacity(), preset);
+    assert!(!sessions.is_connected(&kept.identity));
+}
+
+#[test]
 fn local_mutation_invalidates_an_older_refresh() {
     let (sender, updates) = mpsc::sync_channel(1);
     sender
@@ -67,8 +110,6 @@ fn local_mutation_invalidates_an_older_refresh() {
             capacity: Default::default(),
             capacities: Default::default(),
             failures: Vec::new(),
-            ssh_sync_error: None,
-            blocked_worlds: Vec::new(),
         })
         .unwrap();
 

@@ -1,53 +1,38 @@
 use super::action_queue::{ActionId, Intent, ShellActionQueue};
-use super::model::{ShellModel, ShellWorld};
-use super::refresh::WorldRefresh;
-use super::session::{SessionSet, StartTask};
+use super::model::ShellModel;
+use super::session::{apply_generation, SessionSet};
 use super::{delete, pane, session_viewport, ControlFlows, ShellRuntime};
 use anyhow::Result;
 use ratatui::layout::Rect;
 
 pub(super) enum Task {
-    Create { id: ActionId, phase: CreatePhase },
-    Delete { id: ActionId, task: delete::Task },
-    Focus { id: ActionId },
-    Reconnect { id: ActionId, task: StartTask },
-}
-
-pub(super) enum CreatePhase {
-    Provision(Box<crate::create::Flow>),
-    Connect {
-        world: Box<ShellWorld>,
-        task: StartTask,
+    Create {
+        id: ActionId,
+        flow: Box<crate::create::Flow>,
+    },
+    Delete {
+        id: ActionId,
+        task: Box<delete::Task>,
+    },
+    Focus {
+        id: ActionId,
     },
 }
 
 impl Task {
     pub(super) fn blocks_input(&self) -> bool {
-        matches!(
-            self,
-            Self::Create {
-                phase: CreatePhase::Provision(flow),
-                ..
-            } if flow.blocks_input()
-        )
+        matches!(self, Self::Create { flow, .. } if flow.blocks_input())
     }
 
     pub(super) fn blocking_create_mut(&mut self) -> Option<(ActionId, &mut crate::create::Flow)> {
         match self {
-            Self::Create {
-                id,
-                phase: CreatePhase::Provision(flow),
-            } if flow.blocks_input() => Some((*id, flow)),
+            Self::Create { id, flow } if flow.blocks_input() => Some((*id, flow)),
             _ => None,
         }
     }
 
     pub(super) fn render_overlay(&self, frame: &mut ratatui::Frame<'_>) {
-        if let Self::Create {
-            phase: CreatePhase::Provision(flow),
-            ..
-        } = self
-        {
+        if let Self::Create { flow, .. } = self {
             if flow.blocks_input() {
                 flow.render_overlay(frame, frame.area());
             }
@@ -56,10 +41,7 @@ impl Task {
 
     fn id(&self) -> ActionId {
         match self {
-            Self::Create { id, .. }
-            | Self::Delete { id, .. }
-            | Self::Focus { id }
-            | Self::Reconnect { id, .. } => *id,
+            Self::Create { id, .. } | Self::Delete { id, .. } | Self::Focus { id } => *id,
         }
     }
 }
@@ -84,32 +66,27 @@ pub(super) fn start_next(
             flows.actions.update_phase(id, "Creating world");
             Task::Create {
                 id,
-                phase: CreatePhase::Provision(Box::new(flow)),
+                flow: Box::new(flow),
             }
         }),
-        Intent::Delete(world) => delete::Task::start(runtime.config, world).map(|task| {
+        Intent::Delete(world) => delete::Task::start(runtime.config, *world).map(|task| {
             flows.actions.update_phase(id, "Deleting world");
-            Task::Delete { id, task }
+            Task::Delete {
+                id,
+                task: Box::new(task),
+            }
         }),
         Intent::OpenPane(target) => {
-            if runtime.focus.start(id, sessions, model, target) {
+            let (rows, columns) = session_viewport(model, area);
+            if runtime
+                .focus
+                .start(id, sessions, model, target, rows, columns)
+            {
                 flows.actions.update_phase(id, "Focusing pane");
                 Ok(Task::Focus { id })
             } else {
                 Err(anyhow::anyhow!("Pane is no longer openable"))
             }
-        }
-        Intent::Reconnect(identity) => {
-            let Some(index) = model.world_index(&identity) else {
-                flows.actions.acknowledge(id, false);
-                flows.action_error = Some("world is no longer available to reconnect".into());
-                return true;
-            };
-            let (rows, columns) = session_viewport(model, area);
-            sessions.start_reconnect(index, rows, columns).map(|task| {
-                flows.actions.update_phase(id, "Reconnecting world");
-                Task::Reconnect { id, task }
-            })
         }
     };
     match started {
@@ -126,7 +103,7 @@ pub(super) fn poll(
     flows: &mut ControlFlows,
     sessions: &mut SessionSet,
     model: &mut ShellModel,
-    refresh: &WorldRefresh,
+    runtime: &ShellRuntime<'_>,
     area: Rect,
 ) -> Result<bool> {
     let Some(mut task) = flows.task.take() else {
@@ -137,97 +114,92 @@ pub(super) fn poll(
     }
     let mut keep = true;
     let changed = match &mut task {
-        Task::Create { id, phase } => match phase {
-            CreatePhase::Provision(flow) => match flow.poll() {
-                crate::create::FlowAction::None => false,
-                crate::create::FlowAction::Changed => {
-                    if let Some(status) = flow.status() {
-                        flows.actions.update_phase(*id, status);
+        Task::Create { id, flow } => match flow.poll() {
+            crate::create::FlowAction::None => false,
+            crate::create::FlowAction::Changed => {
+                if let Some(status) = flow.status() {
+                    flows.actions.update_phase(*id, status);
+                }
+                true
+            }
+            crate::create::FlowAction::Created(created) => {
+                runtime.refresh.invalidate();
+                let mut candidate = model.context_worlds();
+                candidate
+                    .push(pane::ShellWorld::from_world(&created.context, &created.world).source);
+                let (rows, columns) = session_viewport(model, area);
+                match apply_generation(
+                    runtime.config,
+                    sessions,
+                    model,
+                    candidate,
+                    model.control().capacity(),
+                    model.control().capacities().clone(),
+                    rows,
+                    columns,
+                ) {
+                    Ok(()) => {
+                        flows.actions.acknowledge(*id, true);
+                        keep = false;
                     }
-                    true
-                }
-                crate::create::FlowAction::Created(created) => {
-                    let world = pane::ShellWorld::from_world(&created.context, &created.world);
-                    refresh.invalidate();
-                    let (rows, columns) = session_viewport(model, area);
-                    match sessions.start_world(&world, rows, columns) {
-                        Ok(session_task) => {
-                            flows.actions.update_phase(*id, "Connecting world session");
-                            *phase = CreatePhase::Connect {
-                                world: Box::new(world),
-                                task: session_task,
-                            };
-                        }
-                        Err(error) => {
-                            flows.actions.acknowledge(*id, false);
-                            flows.action_error = Some(format!("{error:#}"));
-                            keep = false;
-                        }
+                    Err(error) => {
+                        fail(flows, *id, error, &mut keep);
                     }
-                    true
                 }
-                crate::create::FlowAction::Failed(error) => {
-                    flows.actions.acknowledge(*id, false);
-                    flows.action_error = Some(error);
-                    keep = false;
-                    true
-                }
-                crate::create::FlowAction::Cancel => {
-                    flows.actions.acknowledge(*id, false);
-                    keep = false;
-                    true
-                }
-                crate::create::FlowAction::Cancelling => true,
-                crate::create::FlowAction::Submit(_) => {
-                    unreachable!("active creation submitted")
-                }
-            },
-            CreatePhase::Connect { world, task } => match task.poll() {
-                None => false,
-                Some(Ok(started)) => {
-                    let succeeded = sessions.finish_add(started);
-                    if succeeded {
-                        let mut worlds = model.worlds().to_vec();
-                        worlds.push((**world).clone());
-                        model.reconcile_worlds(worlds);
-                    }
-                    flows.actions.acknowledge(*id, succeeded);
-                    keep = false;
-                    true
-                }
-                Some(Err(error)) => fail(flows, *id, error, &mut keep),
-            },
+                true
+            }
+            crate::create::FlowAction::Failed(error) => {
+                flows.actions.acknowledge(*id, false);
+                flows.action_error = Some(error);
+                keep = false;
+                true
+            }
+            crate::create::FlowAction::Cancel => {
+                flows.actions.acknowledge(*id, false);
+                keep = false;
+                true
+            }
+            crate::create::FlowAction::Cancelling => true,
+            crate::create::FlowAction::Submit(_) => {
+                unreachable!("active creation submitted")
+            }
         },
         Task::Delete { id, task } => match task.poll() {
             None => false,
             Some(Ok(identity)) => {
-                refresh.invalidate();
-                let worlds = model
-                    .worlds()
-                    .iter()
-                    .filter(|world| world.identity != identity)
-                    .cloned()
-                    .collect::<Vec<_>>();
+                runtime.refresh.invalidate();
+                let candidate = model
+                    .context_worlds()
+                    .into_iter()
+                    .filter(|world| {
+                        world.context != identity.context
+                            || world.world.world_id != identity.world_id
+                    })
+                    .collect();
                 let (rows, columns) = session_viewport(model, area);
-                sessions.reconcile(&worlds, rows, columns)?;
-                model.reconcile_worlds(worlds);
-                flows.actions.acknowledge(*id, true);
-                keep = false;
+                match apply_generation(
+                    runtime.config,
+                    sessions,
+                    model,
+                    candidate,
+                    model.control().capacity(),
+                    model.control().capacities().clone(),
+                    rows,
+                    columns,
+                ) {
+                    Ok(()) => {
+                        flows.actions.acknowledge(*id, true);
+                        keep = false;
+                    }
+                    Err(error) => {
+                        fail(flows, *id, error, &mut keep);
+                    }
+                }
                 true
             }
             Some(Err(error)) => fail(flows, *id, error, &mut keep),
         },
         Task::Focus { .. } => false,
-        Task::Reconnect { id, task } => match task.poll() {
-            None => false,
-            Some(Ok(started)) => {
-                let succeeded = sessions.finish_reconnect(task.identity(), started);
-                flows.actions.acknowledge(*id, succeeded);
-                keep = false;
-                true
-            }
-            Some(Err(error)) => fail(flows, *id, error, &mut keep),
-        },
     };
     if keep {
         flows.task = Some(task);

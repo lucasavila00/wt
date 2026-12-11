@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use wt_client::config::ClientConfig;
-use wt_client::{inventory, ssh};
+use wt_client::inventory;
 
 mod action;
 mod action_queue;
@@ -39,7 +39,7 @@ use control::ControlCommand;
 use lifecycle::start_control_command;
 use model::{InputRoute, Mode, ShellModel, ShellWorld};
 use refresh::{take_current_snapshot, PaneRefresh, WorldRefresh};
-use session::SessionSet;
+use session::{apply_generation, SessionSet};
 use shutdown::{log_running_work, request_close};
 
 const BAR_HEIGHT: u16 = 1;
@@ -59,18 +59,23 @@ pub fn run(config: &ClientConfig, test_server: bool) -> Result<()> {
             None,
         ));
     }
-    ssh::sync(config, &report.worlds)?;
-    let worlds = shell_worlds(&report.worlds);
     let (columns, rows) = crossterm::terminal::size().context("read terminal size")?;
-    let mut model = ShellModel::new(worlds);
     let area = Rect::new(0, 0, columns, rows);
-    let (session_rows, session_columns) = session_viewport(&model, area);
-    let mut sessions = SessionSet::start(model.worlds(), session_rows, session_columns)?;
-    model.control_mut().set_capacity(report.capacity);
-    model
-        .control_mut()
-        .set_capacities(report.capacity_by_context);
+    let mut model = ShellModel::new(Vec::new());
     model.set_test_server(test_server);
+    let (session_rows, session_columns) = session_viewport(&model, area);
+    let mut sessions = SessionSet::start(session_rows, session_columns)?;
+    apply_generation(
+        config,
+        &mut sessions,
+        &mut model,
+        report.worlds,
+        report.capacity,
+        report.capacity_by_context,
+        session_rows,
+        session_columns,
+    )
+    .map_err(anyhow::Error::msg)?;
     model.finish_worlds_refresh(Ok(refresh::updated_at()));
     let refresh = WorldRefresh::start(config.clone());
     let pane_refresh = PaneRefresh::start(config.clone());
@@ -156,14 +161,15 @@ fn run_loop(
 ) -> Result<Vec<String>> {
     let mut redraw = true;
     let mut flows = ControlFlows::default();
+    let mut world_open = false;
     while !shutdown.load(Ordering::Relaxed) {
         let area: Rect = terminal
             .size()
             .context("read wt shell terminal area")?
             .into();
         let (rows, columns) = session_viewport(model, area);
-        sessions.resize(model.mode(), model.active(), rows, columns)?;
-        let (output_changed, clipboard_writes) = sessions.drain_output(model.active());
+        sessions.resize(model.mode(), model.active_identity(), rows, columns)?;
+        let (output_changed, clipboard_writes) = sessions.drain_output(model.active_identity());
         redraw |= output_changed;
         for sequence in clipboard_writes {
             terminal
@@ -180,28 +186,24 @@ fn run_loop(
                     model.finish_worlds_refresh(Err(snapshot.failures));
                     redraw = true;
                 } else {
-                    let mut worlds = shell_worlds(&snapshot.worlds);
-                    if let Some(error) = &snapshot.ssh_sync_error {
-                        for world in &mut worlds {
-                            if snapshot.blocked_worlds.contains(&world.name) {
-                                world.ssh_notice = Some(error.clone());
-                                world.detail = match world.detail.as_str() {
-                                    "-" => error.clone(),
-                                    detail => format!("{error}; {detail}"),
-                                };
-                            }
-                        }
-                    }
                     let area: Rect = terminal
                         .size()
                         .context("read wt shell terminal area")?
                         .into();
                     let (rows, columns) = session_viewport(model, area);
-                    sessions.reconcile(&worlds, rows, columns)?;
-                    model.reconcile_worlds(worlds);
-                    model.control_mut().set_capacity(snapshot.capacity);
-                    model.control_mut().set_capacities(snapshot.capacities);
-                    model.finish_worlds_refresh(Ok(refresh::updated_at()));
+                    match apply_generation(
+                        runtime.config,
+                        sessions,
+                        model,
+                        snapshot.worlds,
+                        snapshot.capacity,
+                        snapshot.capacities,
+                        rows,
+                        columns,
+                    ) {
+                        Ok(()) => model.finish_worlds_refresh(Ok(refresh::updated_at())),
+                        Err(error) => model.finish_worlds_refresh(Err(vec![error])),
+                    }
                     redraw = true;
                 }
             }
@@ -236,9 +238,13 @@ fn run_loop(
             let focused_world = model
                 .pane_route(&result.target)
                 .map(|(index, _)| index)
-                .filter(|index| sessions.control_path(*index) == result.control_path);
-            let succeeded =
-                result.result.is_ok() && focused_world.is_some_and(|index| sessions.is_open(index));
+                .filter(|index| {
+                    sessions.control_path(&model.worlds()[*index].identity)
+                        == Some(result.control_path.as_path())
+                });
+            let succeeded = result.result.is_ok()
+                && focused_world
+                    .is_some_and(|index| sessions.is_connected(&model.worlds()[index].identity));
             if succeeded {
                 model.open_world(focused_world.expect("successful focus has a world"));
             } else {
@@ -257,7 +263,7 @@ fn run_loop(
             &mut flows,
             sessions,
             model,
-            runtime.refresh,
+            runtime,
             terminal
                 .size()
                 .context("read wt shell terminal area")?
@@ -265,11 +271,26 @@ fn run_loop(
         )?;
         redraw |= action::start_next(&mut flows, sessions, model, runtime, area);
         redraw |= action::apply_removed(&mut flows.actions, model);
+        let entered_world = model.mode() == Mode::World && !world_open;
+        world_open = model.mode() == Mode::World;
+        if entered_world && model.has_worlds() {
+            let world = model.worlds()[model.active()].clone();
+            let (rows, columns) = session_viewport(model, area);
+            match sessions.ensure_session(&world, rows, columns) {
+                Ok(()) => redraw = true,
+                Err(error) => {
+                    flows.action_error = Some(format!("{error:#}"));
+                    model.enter_control();
+                    world_open = false;
+                    redraw = true;
+                }
+            }
+        }
         if redraw {
-            let screens = sessions.screens();
+            let screens = sessions.screens(model.worlds());
             let closed_message = model
                 .has_worlds()
-                .then(|| sessions.closed_message(model.active()))
+                .then(|| sessions.closed_message(&model.worlds()[model.active()].identity))
                 .flatten();
             terminal.draw(|frame| {
                 render::draw(
@@ -354,14 +375,14 @@ fn dispatch_event(
     match event {
         Event::Key(key) if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
             if model.mode() != Mode::Control
-                && sessions.closed_message(model.active()).is_some()
-                && model.worlds()[model.active()].is_openable()
+                && !sessions.is_connected(&model.worlds()[model.active()].identity)
                 && key.code == crossterm::event::KeyCode::Char(' ')
             {
-                let identity = model.worlds()[model.active()].identity.clone();
-                flows
-                    .actions
-                    .enqueue(action_queue::Intent::Reconnect(identity));
+                let world = model.worlds()[model.active()].clone();
+                let (rows, columns) = session_viewport(model, area);
+                if let Err(error) = sessions.ensure_session(&world, rows, columns) {
+                    flows.action_error = Some(format!("{error:#}"));
+                }
                 return Ok(true);
             }
             let active_creation_action = flows
@@ -383,12 +404,13 @@ fn dispatch_event(
             }
             if key.code == crossterm::event::KeyCode::F(5) {
                 if model.handle_key(key, area) == InputRoute::World {
-                    if sessions.closed_message(model.active()).is_some() {
+                    let world = &model.worlds()[model.active()];
+                    if !sessions.is_connected(&world.identity) {
                         return Ok(true);
                     }
-                    let screen = sessions.screen(model.active());
+                    let screen = sessions.screen(world);
                     if let Some(bytes) = input::encode_key(key, screen.application_cursor())? {
-                        sessions.write(model.active(), &bytes)?;
+                        sessions.write(&world.identity.clone(), &bytes)?;
                     }
                 }
                 return Ok(true);
@@ -409,12 +431,13 @@ fn dispatch_event(
             }
             match model.handle_key(key, area) {
                 InputRoute::World => {
-                    if sessions.closed_message(model.active()).is_some() {
+                    let world = &model.worlds()[model.active()];
+                    if !sessions.is_connected(&world.identity) {
                         return Ok(true);
                     }
-                    let screen = sessions.screen(model.active());
+                    let screen = sessions.screen(world);
                     if let Some(bytes) = input::encode_key(key, screen.application_cursor())? {
-                        sessions.write(model.active(), &bytes)?;
+                        sessions.write(&world.identity.clone(), &bytes)?;
                     }
                 }
                 InputRoute::Command(command) => {
@@ -446,11 +469,15 @@ fn dispatch_event(
         }
         Event::Paste(_) if model.control().palette().is_open() => Ok(true),
         Event::Paste(text) if model.mode() == Mode::World => {
-            if sessions.closed_message(model.active()).is_some() {
+            let world = &model.worlds()[model.active()];
+            if !sessions.is_connected(&world.identity) {
                 return Ok(true);
             }
-            let bracketed = sessions.screen(model.active()).bracketed_paste();
-            sessions.write(model.active(), &input::encode_paste(&text, bracketed))?;
+            let bracketed = sessions.screen(world).bracketed_paste();
+            sessions.write(
+                &world.identity.clone(),
+                &input::encode_paste(&text, bracketed),
+            )?;
             Ok(true)
         }
         Event::Mouse(mouse) if flows.deletion.as_ref().is_some() => {
@@ -471,17 +498,18 @@ fn dispatch_event(
         Event::Mouse(mouse)
             if model.mode().forwards_mouse() && !model.control().palette().is_open() =>
         {
-            if sessions.closed_message(model.active()).is_some() {
+            let world = &model.worlds()[model.active()];
+            if !sessions.is_connected(&world.identity) {
                 return Ok(false);
             }
             if let Some(mouse) = world_mouse(mouse, area) {
-                let screen = sessions.screen(model.active());
+                let screen = sessions.screen(world);
                 if let Some(bytes) = input::encode_mouse(
                     mouse,
                     screen.mouse_protocol_mode(),
                     screen.mouse_protocol_encoding(),
                 ) {
-                    sessions.write(model.active(), &bytes)?;
+                    sessions.write(&world.identity.clone(), &bytes)?;
                 }
             }
             Ok(false)
@@ -527,7 +555,7 @@ fn dispatch_event(
             let area = Rect::new(0, 0, columns, rows);
             model.resize(area);
             let (rows, columns) = session_viewport(model, area);
-            sessions.resize(model.mode(), model.active(), rows, columns)?;
+            sessions.resize(model.mode(), model.active_identity(), rows, columns)?;
             Ok(true)
         }
         _ => Ok(false),
@@ -639,7 +667,7 @@ fn apply_deletion_action(action: delete::FlowAction, flows: &mut ControlFlows) -
         delete::FlowAction::None => Ok(false),
         delete::FlowAction::Changed => Ok(true),
         delete::FlowAction::Submit(world) => {
-            flows.actions.enqueue(action_queue::Intent::Delete(*world));
+            flows.actions.enqueue(action_queue::Intent::Delete(world));
             flows.deletion.take();
             Ok(true)
         }
