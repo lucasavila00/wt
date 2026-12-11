@@ -29,5 +29,5 @@ for dir in "$WT_HOME/.local" "$WT_HOME/.local/state"; do
 done
 
 dpkg-query -W -f='${Package}\t${Version}\n' \
-    ca-certificates git openssh-server byobu tmux qemu-guest-agent |
+    ca-certificates cloud-guest-utils git openssh-server byobu tmux qemu-guest-agent |
     sort > /var/lib/wt-image-packages
