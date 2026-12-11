@@ -20,6 +20,22 @@ not that world's own panes, so an empty `wt pane ls` inside does not mean
 no agents are running in that world; those panes are seen from the
 workstation or in the world's Byobu session.
 
+## Two levels: workstation and world coordinators
+
+When each world has its own coordinator agent in a pane (one per world or
+project), coordination has two levels:
+
+- The workstation coordinator talks to the person and to the coordinators
+  inside the worlds. It relays goals and constraints (branch, tests,
+  PR-only/no-merge, report back), keeps the visible record of what was
+  asked and reported, and verifies results from outside the guest (for
+  example the PR and its CI) before reporting them as done.
+- Each in-world coordinator is autonomous inside its KVM world: it may
+  dispatch subagents and use worktrees, branches and guest tools as the
+  task requires. The workstation coordinator does not micromanage its
+  steps or redo its work with workstation-side subagents; work that
+  belongs to a world goes through that world's coordinator pane.
+
 Run `wt help` and `wt help pane` for every option.
 
 Your local shell expands an unquoted `~` before `wt` sees it. Give guest paths
@@ -156,6 +172,8 @@ and every world it created, so collect everything you need first.
 
 ## Rules
 
+- Work that belongs to a world goes through that world's coordinator pane;
+  give it the goal and constraints and let it work autonomously in the guest.
 - Never block your session waiting: no foreground `wt pane wait` longer than
   ~30 seconds. Run long waits in a background task/monitor/subagent, keep
   coordinating, and collect the screen when they finish.
