@@ -1,0 +1,19 @@
+---
+source: crates/products/wt/server-installer/src/image/tests.rs
+expression: "std::str::from_utf8(builder::GROW_ROOT_SERVICE).unwrap()"
+---
+[Unit]
+Description=Grow the root partition and filesystem to fill the disk
+Documentation=file:///usr/local/libexec/wt-grow-root
+DefaultDependencies=no
+After=local-fs.target
+Before=basic.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/libexec/wt-grow-root
+
+[Install]
+WantedBy=multi-user.target

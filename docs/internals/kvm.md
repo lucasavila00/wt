@@ -20,7 +20,9 @@ The image has a provenance manifest and checksum that cover the static WT guest
 binaries. The provider rejects a world disk smaller than its template, then
 creates a qcow2 overlay backed by the server's pinned image generation. Image
 replacement affects only new worlds; old generations remain available to
-existing world overlays.
+existing world overlays. Because a world disk can be larger than the image
+build disk, the guest's `wt-grow-root.service` grows the root partition and
+filesystem to the end of the disk at every boot.
 
 The image owns `wt:wt` at the host `wt` account's UID/GID, `/home/wt`, the shared Byobu
 workspace profile, and the static `wtg` guest runtime. Provisioning validates

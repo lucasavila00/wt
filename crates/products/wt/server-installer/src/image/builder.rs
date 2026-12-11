@@ -39,6 +39,10 @@ const INSTALL_OBSERVATION_RELAY: &[u8] =
     include_bytes!("../../../../../../assets/world/shared/install-observation-relay.sh");
 const MOUNT_SHARED_FILES: &[u8] =
     include_bytes!("../../../../../../assets/world/shared/mount-shared-files.sh");
+pub(super) const GROW_ROOT: &[u8] =
+    include_bytes!("../../../../../../assets/world/shared/grow-root.sh");
+pub(super) const GROW_ROOT_SERVICE: &[u8] =
+    include_bytes!("../../../../../../assets/world/shared/wt-grow-root.service");
 const NETWORK_CONFIG: &[u8] = b"network:\n  version: 2\n  ethernets:\n    primary:\n      match:\n        name: \"en*\"\n      dhcp4: true\n      dhcp-identifier: mac\n";
 const BUILD_LOCK_PATH: &str = "/run/wt-image-build/lock";
 pub(super) const IMAGE_KIND: &str = "guest";
@@ -139,6 +143,8 @@ pub(super) fn run_kvm_build<R: Runner>(
     let configure_git_author = build_dir.join("configure-git-author.sh");
     let install_observation = build_dir.join("install-observation-relay.sh");
     let mount_shared_files = build_dir.join("mount-shared-files.sh");
+    let grow_root = build_dir.join("grow-root.sh");
+    let grow_root_service = build_dir.join("wt-grow-root.service");
 
     runner.timed_run(
         cmd!(
@@ -174,6 +180,8 @@ pub(super) fn run_kvm_build<R: Runner>(
             git_author_sha256: &sha_bytes(CONFIGURE_GIT_AUTHOR),
             observation_relay_sha256: &sha_bytes(INSTALL_OBSERVATION_RELAY),
             mount_shared_files_sha256: &sha_bytes(MOUNT_SHARED_FILES),
+            grow_root_sha256: &sha_bytes(GROW_ROOT),
+            grow_root_service_sha256: &sha_bytes(GROW_ROOT_SERVICE),
         }
         .render(),
     )
@@ -190,6 +198,8 @@ pub(super) fn run_kvm_build<R: Runner>(
     fs::write(&install_observation, INSTALL_OBSERVATION_RELAY)
         .context("write shared observation relay setup")?;
     fs::write(&mount_shared_files, MOUNT_SHARED_FILES).context("write shared-file mount setup")?;
+    fs::write(&grow_root, GROW_ROOT).context("write root growth helper")?;
+    fs::write(&grow_root_service, GROW_ROOT_SERVICE).context("write root growth service")?;
     fs::write(&network_config, NETWORK_CONFIG).context("write image network configuration")?;
 
     let mut customize = Command::new("virt-customize");
@@ -222,6 +232,8 @@ pub(super) fn run_kvm_build<R: Runner>(
             mount_shared_files.as_path(),
             "/var/tmp/wt-guest-mount-shared-files",
         ),
+        (grow_root.as_path(), "/var/tmp/wt-grow-root"),
+        (grow_root_service.as_path(), "/var/tmp/wt-grow-root.service"),
         (network_config.as_path(), "/etc/netplan/50-wt.yaml"),
     ] {
         customize

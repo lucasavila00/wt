@@ -32,6 +32,11 @@ printf '%s  %s\n' "$OBSERVATION_RELAY_SHA256" \
     /usr/local/libexec/wt-guest-observation-relay | sha256sum --check --strict
 printf '%s  %s\n' "$MOUNT_SHARED_FILES_SHA256" \
     /usr/local/libexec/wt-guest-mount-shared-files | sha256sum --check --strict
+printf '%s  %s\n' "$GROW_ROOT_SHA256" \
+    /usr/local/libexec/wt-grow-root | sha256sum --check --strict
+printf '%s  %s\n' "$GROW_ROOT_SERVICE_SHA256" \
+    /etc/systemd/system/wt-grow-root.service | sha256sum --check --strict
+test -L /etc/systemd/system/multi-user.target.wants/wt-grow-root.service
 
 /usr/bin/tmux -V > /var/lib/wt-tmux-version
 sha256sum /usr/bin/tmux | cut -d ' ' -f 1 > /var/lib/wt-tmux-sha256
@@ -42,7 +47,8 @@ rm -f /etc/netplan/50-cloud-init.yaml /var/log/cloud-init.log \
     /var/tmp/wt-guest-shell /var/tmp/wt-tmux.conf /var/tmp/wt-byobu-color \
     /var/tmp/wt-guest-access /var/tmp/wt-guest-git-author \
     /var/tmp/wt-guest-observation-relay \
-    /var/tmp/wt-guest-mount-shared-files \
+    /var/tmp/wt-guest-mount-shared-files /var/tmp/wt-grow-root \
+    /var/tmp/wt-grow-root.service \
     /var/tmp/wtg /var/tmp/wt /var/tmp/wt-coordinator-skill \
     /var/lib/wt-tmux
 truncate -s 0 /etc/machine-id

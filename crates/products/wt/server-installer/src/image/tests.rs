@@ -122,6 +122,16 @@ fn guest_image_grants_the_user_nested_kvm_access() {
 }
 
 #[test]
+fn guest_root_growth_helper_grows_the_root_partition_and_filesystem() {
+    insta::assert_snapshot!(std::str::from_utf8(builder::GROW_ROOT).unwrap());
+}
+
+#[test]
+fn guest_root_growth_service_runs_at_every_boot() {
+    insta::assert_snapshot!(std::str::from_utf8(builder::GROW_ROOT_SERVICE).unwrap());
+}
+
+#[test]
 fn installed_image_drift_is_replaced_automatically() {
     assert_eq!(
         installed_image_state(false, false, || unreachable!()),

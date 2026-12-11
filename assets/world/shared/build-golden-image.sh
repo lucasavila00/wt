@@ -18,7 +18,7 @@ phase() {
 
 phase "installing base packages"
 /bin/sh /var/tmp/wt-install-packages.sh \
-    openssh-server qemu-guest-agent ca-certificates git curl
+    openssh-server qemu-guest-agent ca-certificates cloud-guest-utils git curl
 
 phase "configuring guest identity and services"
 systemctl enable --now qemu-guest-agent.service
@@ -53,6 +53,9 @@ install -m 0755 /var/tmp/wt-guest-git-author \
 install -m 0755 /var/tmp/wt-guest-observation-relay /usr/local/libexec/wt-guest-observation-relay
 install -m 0755 /var/tmp/wt-guest-mount-shared-files \
     /usr/local/libexec/wt-guest-mount-shared-files
+install -m 0755 /var/tmp/wt-grow-root /usr/local/libexec/wt-grow-root
+install -m 0644 /var/tmp/wt-grow-root.service /etc/systemd/system/wt-grow-root.service
+systemctl enable wt-grow-root.service
 printf '%s  %s\n' "$TMUX_CONFIG_SHA256" \
     /usr/local/share/wt-tmux.conf | sha256sum --check --strict
 printf '%s  %s\n' "$ACCESS_SHA256" \
@@ -63,6 +66,10 @@ printf '%s  %s\n' "$OBSERVATION_RELAY_SHA256" \
     /usr/local/libexec/wt-guest-observation-relay | sha256sum --check --strict
 printf '%s  %s\n' "$MOUNT_SHARED_FILES_SHA256" \
     /usr/local/libexec/wt-guest-mount-shared-files | sha256sum --check --strict
+printf '%s  %s\n' "$GROW_ROOT_SHA256" \
+    /usr/local/libexec/wt-grow-root | sha256sum --check --strict
+printf '%s  %s\n' "$GROW_ROOT_SERVICE_SHA256" \
+    /etc/systemd/system/wt-grow-root.service | sha256sum --check --strict
 
 phase "installing guest tools"
 /bin/sh /var/tmp/wt-guest-image-build.sh
@@ -85,7 +92,8 @@ apt-get clean
 command -v cloud-init && exit 1
 
 rm -f /var/tmp/wt-*.sh /var/tmp/wt-image-build.env \
-    /var/tmp/wt-tmux.conf /var/tmp/wt-byobu-color /var/tmp/wt-guest-*
+    /var/tmp/wt-tmux.conf /var/tmp/wt-byobu-color /var/tmp/wt-guest-* \
+    /var/tmp/wt-grow-root /var/tmp/wt-grow-root.service
 printf 'kind=%s\nstatus=ready\nwt_uid=%s\nwt_gid=%s\n' \
     "$WT_IMAGE_KIND" "$WT_UID" "$WT_GID" \
     > /var/lib/wt-image-result
