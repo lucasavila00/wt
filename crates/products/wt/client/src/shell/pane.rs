@@ -7,6 +7,8 @@ use uuid::Uuid;
 use wt_client::config::ClientConfig;
 use wt_client::inventory::ContextWorld;
 use wt_control_protocol::{PaneObservation, World};
+#[cfg(test)]
+use wt_control_protocol::{WorldName, WorldStatus};
 
 #[derive(Debug)]
 pub(super) enum PaneContextSnapshot {
@@ -26,7 +28,7 @@ pub(super) struct PaneCards {
 
 impl ShellWorld {
     pub(super) fn from_inventory(item: &ContextWorld) -> Self {
-        let mut world = Self::from_world(&item.context, &item.world);
+        let mut world = Self::from_source(item.clone());
         world.resources =
             wt_client::inventory::format_resources(&item.world, item.disk_usage_bytes);
         world.detail = wt_client::inventory::format_detail(item);
@@ -34,39 +36,61 @@ impl ShellWorld {
     }
 
     pub(super) fn from_world(context: &str, world: &World) -> Self {
-        let qualified_name = format!("{context}.{}", world.name);
+        Self::from_source(ContextWorld {
+            context: context.into(),
+            world: world.clone(),
+            disk_usage_bytes: None,
+            created_by: None,
+        })
+    }
+
+    fn from_source(source: ContextWorld) -> Self {
+        let qualified_name = format!("{}.{}", source.context, source.world.name);
         let control_alias = format!("{qualified_name}-direct");
         Self {
             identity: super::model::WorldIdentity {
-                context: context.into(),
-                world_id: world.world_id,
+                context: source.context.clone(),
+                world_id: source.world.world_id,
             },
             name: qualified_name,
-            world_name: world.name.clone(),
+            world_name: source.world.name.clone(),
             control_alias,
-            status: world.status,
-            resources: wt_client::inventory::format_resources(world, None),
-            detail: world.last_error.as_deref().unwrap_or("-").into(),
-            ssh_notice: None,
+            status: source.world.status,
+            resources: wt_client::inventory::format_resources(&source.world, None),
+            detail: source.world.last_error.as_deref().unwrap_or("-").into(),
+            source,
         }
     }
 
     #[cfg(test)]
     pub(super) fn test(name: &str, index: u128) -> Self {
         let (context, world_name) = name.split_once('.').unwrap_or(("local", name));
-        Self {
-            identity: super::model::WorldIdentity {
-                context: context.into(),
-                world_id: Uuid::from_u128(index).into(),
+        let world_id = Uuid::from_u128(index).into();
+        let mut world = Self::from_source(ContextWorld {
+            context: context.into(),
+            world: World {
+                world_id,
+                name: WorldName::parse(world_name).unwrap(),
+                owner: "tester".into(),
+                status: WorldStatus::Running,
+                vcpus: 2,
+                memory_mib: 4096,
+                disk_gib: 32,
+                guest_ip: Some("192.0.2.2".into()),
+                last_error: None,
+                ssh: Some(wt_control_protocol::SshAccess {
+                    user: "wt".into(),
+                    host: "192.0.2.2".into(),
+                    port: 22,
+                    host_keys: vec!["ssh-ed25519 AAAATEST guest".into()],
+                }),
             },
-            name: name.into(),
-            world_name: wt_control_protocol::WorldName::parse(world_name).unwrap(),
-            control_alias: format!("{name}-direct"),
-            status: wt_control_protocol::WorldStatus::Running,
-            resources: "2 CPU · 4G · 1G/32G disk".into(),
-            detail: "-".into(),
-            ssh_notice: None,
-        }
+            disk_usage_bytes: Some(1024),
+            created_by: None,
+        });
+        world.resources = "2 CPU · 4G · 1G/32G disk".into();
+        world.detail = "-".into();
+        world
     }
 }
 

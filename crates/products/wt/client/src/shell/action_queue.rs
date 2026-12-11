@@ -1,5 +1,5 @@
 use super::control::PaneCardIdentity;
-use super::model::{ShellWorld, WorldIdentity};
+use super::model::ShellWorld;
 use crate::create::Input;
 use crossterm::event::{Event, MouseButton, MouseEventKind};
 use ratatui::layout::{Alignment, Rect};
@@ -13,9 +13,8 @@ pub(super) type ActionId = u64;
 #[derive(Clone, Debug)]
 pub(super) enum Intent {
     Create(Input),
-    Delete(ShellWorld),
+    Delete(Box<ShellWorld>),
     OpenPane(PaneCardIdentity),
-    Reconnect(WorldIdentity),
 }
 
 #[derive(Clone, Debug)]
@@ -272,7 +271,6 @@ pub(super) fn label(intent: &Intent) -> String {
         Intent::Create(input) => format!("Create {}.{}", input.context, input.name),
         Intent::Delete(world) => format!("Delete {}", world.name),
         Intent::OpenPane(_) => "Open pane".into(),
-        Intent::Reconnect(identity) => format!("Reconnect {}", identity.context),
     }
 }
 
@@ -280,13 +278,9 @@ pub(super) fn label(intent: &Intent) -> String {
 mod tests {
     use super::*;
     use crossterm::event::{KeyModifiers, MouseEvent};
-    use uuid::Uuid;
 
     fn reconnect(id: u128) -> Intent {
-        Intent::Reconnect(WorldIdentity {
-            context: "local".into(),
-            world_id: Uuid::from_u128(id).into(),
-        })
+        Intent::Delete(Box::new(ShellWorld::test("local.world", id)))
     }
 
     #[test]
@@ -379,8 +373,8 @@ mod tests {
         assert_eq!(
             queue.running_work(),
             [
-                format!("Reconnect local ({})", queue.active().unwrap().phase),
-                "Reconnect local".into(),
+                format!("Delete local.world ({})", queue.active().unwrap().phase),
+                "Delete local.world".into(),
             ]
         );
         assert_eq!(queue.active().unwrap().entry.id, active);

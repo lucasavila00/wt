@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use wt_control_protocol::{ApiRequest, Operation, ResourceCapacity, Response, World, WorldName};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ContextWorld {
     pub context: String,
     pub world: World,

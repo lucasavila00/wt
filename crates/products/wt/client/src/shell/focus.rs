@@ -33,9 +33,11 @@ impl FocusWorker {
     pub(super) fn start(
         &self,
         action_id: ActionId,
-        sessions: &SessionSet,
+        sessions: &mut SessionSet,
         model: &ShellModel,
         target: PaneCardIdentity,
+        rows: u16,
+        columns: u16,
     ) -> bool {
         let PaneCardIdentity::Observation {
             tmux_session,
@@ -50,11 +52,17 @@ impl FocusWorker {
         let Some((index, alias)) = model.pane_route(&target) else {
             return false;
         };
-        if !sessions.is_open(index) {
+        let world = model.worlds()[index].clone();
+        if sessions.ensure_session(&world, rows, columns).is_err()
+            || !sessions.is_connected(&world.identity)
+        {
             return false;
         }
         let alias = alias.to_owned();
-        let control_path = sessions.control_path(index).to_owned();
+        let Some(control_path) = sessions.control_path(&world.identity) else {
+            return false;
+        };
+        let control_path = control_path.to_owned();
         let result_control_path = control_path.clone();
         let sender = self.sender.clone();
         thread::spawn(move || {

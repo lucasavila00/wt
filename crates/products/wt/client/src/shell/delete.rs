@@ -29,7 +29,7 @@ pub(super) struct Flow {
 enum Phase {
     Pick(Picker),
     Confirm {
-        world: ShellWorld,
+        world: Box<ShellWorld>,
         choice: ConfirmChoice,
     },
 }
@@ -50,7 +50,7 @@ impl Flow {
     pub(super) fn confirm(world: ShellWorld) -> Self {
         Self {
             phase: Phase::Confirm {
-                world,
+                world: Box::new(world),
                 choice: ConfirmChoice::Cancel,
             },
         }
@@ -79,7 +79,7 @@ impl Flow {
                 match event {
                     ConfirmationEvent::Changed => FlowAction::Changed,
                     ConfirmationEvent::Cancel => FlowAction::Cancel,
-                    ConfirmationEvent::Delete => FlowAction::Submit(Box::new(world.clone())),
+                    ConfirmationEvent::Delete => FlowAction::Submit(world.clone()),
                 }
             }
         }
@@ -164,7 +164,7 @@ struct Picker {
 enum PickerEvent {
     Changed,
     Cancel,
-    Select(ShellWorld),
+    Select(Box<ShellWorld>),
 }
 
 impl Picker {
@@ -215,7 +215,7 @@ impl Picker {
                 KeyCode::Enter => self
                     .selected
                     .and_then(|selected| self.matches.get(selected))
-                    .map(|index| PickerEvent::Select(self.worlds[*index].clone()))
+                    .map(|index| PickerEvent::Select(Box::new(self.worlds[*index].clone())))
                     .unwrap_or(PickerEvent::Changed),
                 KeyCode::Char(character)
                     if !key
@@ -248,7 +248,7 @@ impl Picker {
                             .saturating_add(usize::from(mouse.row.saturating_sub(results.y)));
                         self.matches
                             .get(selected)
-                            .map(|index| PickerEvent::Select(self.worlds[*index].clone()))
+                            .map(|index| PickerEvent::Select(Box::new(self.worlds[*index].clone())))
                             .unwrap_or(PickerEvent::Changed)
                     }
                     _ => PickerEvent::Changed,

@@ -6,7 +6,7 @@ use crossterm::event::{KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEve
 use ratatui::layout::Rect;
 use wt_control_protocol::{WorldId, WorldName, WorldStatus};
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(super) struct WorldIdentity {
     pub(super) context: String,
     pub(super) world_id: WorldId,
@@ -21,37 +21,15 @@ pub(super) struct ShellWorld {
     pub(super) status: WorldStatus,
     pub(super) resources: String,
     pub(super) detail: String,
-    /// Why this world cannot be opened yet, when the managed SSH
-    /// inventory could not be synchronized for it.
-    pub(super) ssh_notice: Option<String>,
-}
-
-impl ShellWorld {
-    pub(super) fn is_openable(&self) -> bool {
-        self.ssh_notice.is_none()
-    }
+    /// The world this card was derived from. The current generation is
+    /// exactly the list of these, and sessions are spawned from them.
+    pub(super) source: wt_client::inventory::ContextWorld,
 }
 
 #[cfg(test)]
 impl From<&str> for ShellWorld {
     fn from(name: &str) -> Self {
-        Self {
-            identity: WorldIdentity {
-                context: name
-                    .split_once('.')
-                    .map_or("local", |(context, _)| context)
-                    .into(),
-                world_id: WorldId::new(),
-            },
-            name: name.into(),
-            world_name: WorldName::parse(name.split_once('.').map_or(name, |(_, world)| world))
-                .unwrap(),
-            control_alias: format!("{name}-direct"),
-            status: WorldStatus::Running,
-            resources: "2 CPU · 4G · 1G/32G disk".into(),
-            detail: "-".into(),
-            ssh_notice: None,
-        }
+        Self::test(name, uuid::Uuid::new_v4().as_u128())
     }
 }
 
@@ -130,6 +108,17 @@ impl ShellModel {
 
     pub(super) fn worlds(&self) -> &[ShellWorld] {
         &self.worlds
+    }
+
+    pub(super) fn context_worlds(&self) -> Vec<wt_client::inventory::ContextWorld> {
+        self.worlds
+            .iter()
+            .map(|world| world.source.clone())
+            .collect()
+    }
+
+    pub(super) fn active_identity(&self) -> Option<&WorldIdentity> {
+        self.worlds.get(self.active).map(|world| &world.identity)
     }
 
     pub(super) fn world_index(&self, identity: &WorldIdentity) -> Option<usize> {
@@ -220,6 +209,10 @@ impl ShellModel {
         self.control.close();
         self.mode = Mode::World;
     }
+
+    pub(super) fn enter_control(&mut self) {
+        self.mode = Mode::Control;
+    }
 }
 
 #[cfg(test)]
@@ -288,23 +281,6 @@ mod tests {
 
         model.handle_key(key(KeyCode::Enter), area());
         assert_eq!(model.active_world(), "two");
-        assert_eq!(model.mode(), Mode::World);
-    }
-
-    #[test]
-    fn ssh_notice_blocks_opening_only_the_affected_world() {
-        let mut blocked = world("blocked");
-        blocked.ssh_notice = Some("SSH inventory synchronization failed: boom".into());
-        let mut model = ShellModel::new(vec![blocked, world("open")]);
-        model.show_worlds();
-
-        model.handle_key(key(KeyCode::Enter), area());
-        assert_eq!(model.mode(), Mode::Control);
-        model.handle_key(key(KeyCode::F(5)), area());
-        assert_eq!(model.mode(), Mode::Control);
-
-        model.active = 1;
-        model.handle_key(key(KeyCode::Enter), area());
         assert_eq!(model.mode(), Mode::World);
     }
 
