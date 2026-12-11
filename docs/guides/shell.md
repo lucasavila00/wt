@@ -57,8 +57,7 @@ and freshness. A recent screen change is `CHANGING`; an unchanged pane is
 `STATIC`. Pane observations and window names are memory-only and are cleared
 when their world stops or the server restarts. Cards return with the next guest
 observation from a running world. The bottom right of a Live card shows the
-observed current working directory and, when its `.git` folder exists, the
-checked-out branch. The pane panel identifies the foreground process only; it
+observed current working directory. The pane panel identifies the foreground process only; it
 does not infer application liveness. Liveness classification changes only when
 a successful pane update is applied, so a retained observation cannot age from
 `CHANGING` to `STATIC` or `IDLE`. After one minute without a successful pane

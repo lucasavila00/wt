@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
-use wt_control_protocol::PaneFrame;
+use wt_control_protocol::{MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS};
 
-pub const PROTOCOL_VERSION: u32 = 18;
+pub const PROTOCOL_VERSION: u32 = 19;
 pub const MAX_PANE_OBSERVATIONS: usize = 32;
 pub const MAX_PANE_OBSERVATION_REPORT_BYTES: usize = 2_000_000;
+pub const MAX_PANE_CAPTURE_BYTES: usize = 256 * 1024;
 
 pub fn valid_byobu_tmux_session(value: &str) -> bool {
     value == "wt-host"
@@ -67,9 +68,12 @@ pub struct PaneObservation {
     pub window_name: String,
     pub screen_fingerprint: String,
     pub cwd: String,
+    pub rows: u16,
+    pub columns: u16,
+    /// Raw `capture-pane -p -e` output. The relay omits it when the host
+    /// already holds this pane's screen at the same fingerprint and size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub git_branch: Option<String>,
-    pub frame: PaneFrame,
+    pub capture: Option<String>,
 }
 
 pub fn validate_pane_observations(panes: &[PaneObservation]) -> Result<(), String> {
@@ -95,17 +99,16 @@ pub fn validate_pane_observations(panes: &[PaneObservation]) -> Result<(), Strin
                 .bytes()
                 .all(|byte| byte.is_ascii_hexdigit())
             || !valid_display_text(&pane.cwd, 4096)
+            || !(1..=MAX_PANE_FRAME_ROWS).contains(&pane.rows)
+            || !(1..=MAX_PANE_FRAME_COLUMNS).contains(&pane.columns)
             || pane
-                .git_branch
-                .as_deref()
-                .is_some_and(|branch| !valid_display_text(branch, 255))
+                .capture
+                .as_ref()
+                .is_some_and(|capture| capture.len() > MAX_PANE_CAPTURE_BYTES)
             || !targets.insert((&pane.tmux_session, &pane.pane_id))
         {
             return Err("invalid pane observation".into());
         }
-        pane.frame
-            .validate()
-            .map_err(|error| format!("invalid pane frame: {error}"))?;
     }
     Ok(())
 }
@@ -160,7 +163,7 @@ mod transport_tests {
 
         insta::assert_snapshot!(serde_json::to_string_pretty(&request).unwrap(), @r###"
         {
-          "protocol_version": 18,
+          "protocol_version": 19,
           "operation": "pane_observations",
           "panes": []
         }

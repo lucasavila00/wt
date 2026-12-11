@@ -109,7 +109,7 @@ mod tests {
     }
 
     #[test]
-    fn live_card_insets_the_cwd_and_git_branch_in_its_footer() {
+    fn live_card_insets_the_cwd_in_its_footer() {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
@@ -131,7 +131,6 @@ mod tests {
                 world_name: "dev".into(),
                 changed_at_unix_ms: now,
                 cwd: "/home/wt/wt".into(),
-                git_branch: Some("wt/live-pane-cwd".into()),
                 render: wt_control_protocol::PaneRender {
                     window_index: 0,
                     window_name: "shell".into(),
@@ -174,6 +173,6 @@ mod tests {
             .join("");
 
         insta::assert_snapshot!(title, @"┌ 󰔟 CHANGING · ars.dev · window “shell” ───────────┐");
-        insta::assert_snapshot!(footer, @"└────────────────── /home/wt/wt · wt/live-pane-cwd ┘");
+        insta::assert_snapshot!(footer, @"└───────────────────────────────────── /home/wt/wt ┘");
     }
 }

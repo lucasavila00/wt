@@ -23,7 +23,6 @@ impl<W, G: PaneObservationStore> Service<W, G> {
                 tmux_session: pane.tmux_session,
                 pane_id: pane.pane_id,
                 cwd: pane.cwd,
-                git_branch: pane.git_branch,
                 changed_at_unix_ms: pane.changed_at_unix_ms,
                 observed_at_unix_ms: pane.observed_at_unix_ms,
                 render: pane.render,

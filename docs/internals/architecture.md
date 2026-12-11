@@ -38,11 +38,12 @@ transfer, pane-observation relay install, and virtiofs SSH authorized-keys
 mounts.
 
 `wt-observation` owns Live pane observation: the guest relay polls Byobu panes
-in the guest `wt-host` session, then sends each pane's bounded rendered
-terminal frame, screen fingerprint, freshness, current working directory,
-checked-out Git branch when available, and Byobu window index and name through
-its authenticated server connection. `wts` keeps each world's complete latest
-snapshot only in memory. No live pane observation is registry state.
+in the guest `wt-host` session, then sends each pane's screen fingerprint,
+size, current working directory, and Byobu window index and name through its
+authenticated server connection, with the raw viewport capture only for panes
+whose screen the server does not already hold. `wts` replays new captures into
+rendered terminal frames and keeps each world's complete latest snapshot only
+in memory. No live pane observation is registry state.
 
 ## Shell playback
 

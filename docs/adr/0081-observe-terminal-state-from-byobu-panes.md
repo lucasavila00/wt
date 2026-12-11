@@ -14,11 +14,17 @@ every observed pane.
 ## Decision
 
 The guest relay in `wt-observation` observes panes in the guest `wt-host`
-session and sends bounded normalized frames through its authenticated server
-connection. Each
+session and reports them through its authenticated server connection. Each
 observation identifies `(world, tmux session, pane ID)` and includes freshness,
-screen fingerprint, current directory, optional Git branch, and a `PaneRender`
-containing styled terminal cells and the Byobu window index and name.
+screen fingerprint, size, current directory, and the Byobu window index and
+name. The relay does only cheap work per tick: it lists panes, captures each
+viewport, and hashes it. A report carries a pane's bounded raw capture only
+when the server does not already hold that screen at that size, and is sent
+only when a pane changed or for periodic freshness. `wts` replays each new
+capture into a `PaneRender` of styled terminal cells and reuses the stored
+render for unchanged panes; a report that omits a capture the server lacks is
+rejected, and the relay then resends every capture. Live shows no Git branch,
+so the relay never runs Git.
 
 `wts` keeps each world's complete latest snapshot only in bounded memory and
 serves it with owner-scoped world metadata. No pane observation is registry
