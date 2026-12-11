@@ -41,7 +41,10 @@ pub trait WorldWorker: Clone + Send + Sync + 'static {
     fn inspect(&self, world_id: WorldId) -> Result<WorldInspection, WorkerError>;
     fn start(&self, world_id: WorldId) -> Result<GuestAccess, WorkerError>;
     fn stop(&self, world_id: WorldId) -> Result<(), WorkerError>;
-    fn disk_usage(&self, world_id: WorldId) -> Result<u64, WorkerError>;
+    /// Allocated bytes of the world's disk, or `None` when it has no disk.
+    fn disk_usage(&self, world_id: WorldId) -> Result<Option<u64>, WorkerError>;
+    /// Rejects a disk smaller than the guest image.
+    fn validate_disk(&self, disk_gib: u64) -> Result<(), WorkerError>;
 }
 
 #[cfg(test)]

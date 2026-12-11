@@ -235,9 +235,13 @@ impl LibvirtProvider {
         }
     }
 
-    fn allocated_disk_bytes(&self, world_id: WorldId) -> Result<u64, WorkerError> {
+    fn allocated_disk_bytes(&self, world_id: WorldId) -> Result<Option<u64>, WorkerError> {
         let path = world::disk_path(&self.config.worlds_dir, world_id);
         allocated_bytes(&path)
+    }
+
+    fn validate_disk_size(&self, disk_gib: u64) -> Result<(), WorkerError> {
+        validate_disk_size(disk_gib, self.image_virtual_size)
     }
 
     fn cleanup(&self, world_id: WorldId) -> Result<(), WorkerError> {
@@ -382,12 +386,18 @@ fn write_creation_timing(
     .map_err(|error| context("write machine timing", error))
 }
 
-fn allocated_bytes(path: &std::path::Path) -> Result<u64, WorkerError> {
-    let metadata = fs::metadata(path)
-        .map_err(|error| context(&format!("inspect {}", path.display()), error))?;
+/// `None` when the disk does not exist, as for a world whose creation failed
+/// before its disk was made.
+fn allocated_bytes(path: &std::path::Path) -> Result<Option<u64>, WorkerError> {
+    let metadata = match fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(context(&format!("inspect {}", path.display()), error)),
+    };
     metadata
         .blocks()
         .checked_mul(512)
+        .map(Some)
         .ok_or_else(|| WorkerError::new(format!("allocated size is too large: {}", path.display())))
 }
 

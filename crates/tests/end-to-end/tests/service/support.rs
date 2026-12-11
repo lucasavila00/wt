@@ -31,6 +31,10 @@ pub(crate) struct Worker {
     pub(crate) is_stopped: Arc<AtomicBool>,
     pub(crate) stop_error: bool,
     pub(crate) disk_usage_bytes: u64,
+    /// Smallest disk `validate_disk` accepts, like the guest image size.
+    pub(crate) minimum_disk_gib: u64,
+    /// Worlds whose provisioning failed before their disk was created.
+    pub(crate) diskless: Arc<Mutex<Vec<WorldId>>>,
 }
 
 #[derive(Clone, Default)]
@@ -76,6 +80,7 @@ impl WorldWorker for Worker {
             }
         }
         if self.provision_error {
+            self.diskless.lock().unwrap().push(spec.world_id);
             return Err(WorkerError::new("provision failed"));
         }
         Ok(world())
@@ -123,8 +128,21 @@ impl WorldWorker for Worker {
         }
     }
 
-    fn disk_usage(&self, _world_id: WorldId) -> Result<u64, WorkerError> {
-        Ok(self.disk_usage_bytes)
+    fn disk_usage(&self, world_id: WorldId) -> Result<Option<u64>, WorkerError> {
+        if self.diskless.lock().unwrap().contains(&world_id) {
+            return Ok(None);
+        }
+        Ok(Some(self.disk_usage_bytes))
+    }
+
+    fn validate_disk(&self, disk_gib: u64) -> Result<(), WorkerError> {
+        if disk_gib < self.minimum_disk_gib {
+            return Err(WorkerError::new(format!(
+                "machine disk is {disk_gib} GiB but the guest image requires at least {} GiB",
+                self.minimum_disk_gib
+            )));
+        }
+        Ok(())
     }
 }
 
