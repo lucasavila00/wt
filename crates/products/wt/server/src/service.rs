@@ -1,11 +1,12 @@
 use crate::operations::{Operations, WorldOperationGuard};
 use sha2::{Digest, Sha256};
+use std::path::PathBuf;
 use std::time::Duration;
 use wt_control_protocol::{
     ApiError, Capacity, CapacityResource, CreateWorld, ErrorCode, Operation, ResourceCapacity,
     Resources as ProtocolResources, Response, World, WorldId, WorldName, WorldStatus,
 };
-use wt_guest::{GuestAccess, WorldInspection, WorldProvisionSpec, WorldWorker};
+use wt_guest::{GuestAccess, WorldInspection, WorldKey, WorldProvisionSpec, WorldWorker};
 use wt_workload_registry::Resources;
 use wt_workload_registry::{NewWorld, Store, StoreError, StoredWorld};
 mod gateway;
@@ -24,6 +25,85 @@ pub struct Service<W, G> {
     gateway: G,
     operations: Operations,
     capacity_limit: Resources,
+    /// Where each world's SSH public key is kept, so the worlds it creates can
+    /// authorize it. `None` keeps no keys (tests).
+    world_keys_dir: Option<PathBuf>,
+}
+
+/// The owner of worlds created by another world.
+pub fn world_owner(world_id: WorldId) -> String {
+    format!("world:{world_id}")
+}
+
+fn parent_world(owner: &str) -> Option<WorldId> {
+    owner
+        .strip_prefix("world:")
+        .and_then(|id| uuid::Uuid::parse_str(id).ok())
+        .map(WorldId::from)
+}
+
+impl<W, G> Service<W, G> {
+    pub fn with_world_keys_dir(mut self, directory: PathBuf) -> Self {
+        self.world_keys_dir = Some(directory);
+        self
+    }
+
+    /// Requests from the host's own account see every world; a world sees only
+    /// the worlds it created.
+    fn is_host(owner: &str) -> bool {
+        owner == crate::SERVER_USER
+    }
+
+    fn world_by_id(&self, owner: &str, world_id: WorldId) -> Result<StoredWorld, StoreError> {
+        if Self::is_host(owner) {
+            self.store.get_by_id(world_id)
+        } else {
+            self.store.get_owned_by_id(owner, world_id)
+        }
+    }
+
+    fn world_by_name(&self, owner: &str, name: &WorldName) -> Result<StoredWorld, StoreError> {
+        if Self::is_host(owner) {
+            self.store.get_by_name(name)
+        } else {
+            self.store.get_owned_by_name(owner, name)
+        }
+    }
+
+    fn worlds(&self, owner: &str) -> Result<Vec<StoredWorld>, StoreError> {
+        if Self::is_host(owner) {
+            self.store.list_all()
+        } else {
+            self.store.list_owned(owner)
+        }
+    }
+
+    fn world_key_path(&self, world_id: WorldId) -> Option<PathBuf> {
+        self.world_keys_dir
+            .as_ref()
+            .map(|directory| directory.join(format!("{world_id}.pub")))
+    }
+
+    /// The public key of the world that owns `owner`'s requests, if any.
+    fn parent_public_key(&self, owner: &str) -> Result<Option<String>, ApiError> {
+        let Some(parent) = parent_world(owner) else {
+            return Ok(None);
+        };
+        let Some(path) = self.world_key_path(parent) else {
+            return Ok(None);
+        };
+        std::fs::read_to_string(&path)
+            .map(|key| Some(key.trim().to_owned()))
+            .map_err(|error| {
+                ApiError::new(
+                    ErrorCode::Backend,
+                    format!(
+                        "read the requesting world's SSH key {}: {error}",
+                        path.display()
+                    ),
+                )
+            })
+    }
 }
 
 impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
@@ -43,6 +123,7 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
                 memory_mib: memory_limit_mib,
                 ..Resources::UNLIMITED
             },
+            world_keys_dir: None,
         }
     }
 
@@ -59,6 +140,7 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
             gateway,
             operations,
             capacity_limit,
+            world_keys_dir: None,
         }
     }
 
@@ -162,6 +244,17 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
             .insert_with_capacity_limit(&new_world, self.capacity_limit)
             .map_err(map_store_error)?;
 
+        let world_key = WorldKey::generate()
+            .map_err(|error| ApiError::new(ErrorCode::Backend, error.to_string()))?;
+        let parent_public_key = self.parent_public_key(owner)?;
+        if let Some(path) = self.world_key_path(world_id) {
+            std::fs::write(&path, format!("{}\n", world_key.public_key)).map_err(|error| {
+                ApiError::new(
+                    ErrorCode::Backend,
+                    format!("store world SSH key {}: {error}", path.display()),
+                )
+            })?;
+        }
         let spec = WorldProvisionSpec {
             world_id,
             memory_mib: request.memory_mib,
@@ -169,6 +262,8 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
             disk_gib: request.disk_gib,
             git_user_name: &request.git_user_name,
             git_user_email: &request.git_user_email,
+            world_key: &world_key,
+            parent_public_key: parent_public_key.as_deref(),
         };
         let result = self.worker.provision(spec, progress);
         match result {
@@ -206,8 +301,7 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
             }
         }
         let world = self
-            .store
-            .get_owned_by_id(owner, new_world.world_id)
+            .world_by_id(owner, new_world.world_id)
             .map_err(map_store_error)?
             .world;
         Ok(Response::World {
@@ -216,14 +310,14 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
     }
 
     fn list(&self, owner: &str) -> Result<Response, ApiError> {
-        let stored = self.store.list_owned(owner).map_err(map_store_error)?;
+        let stored = self.worlds(owner).map_err(map_store_error)?;
         for world in &stored {
             let Some(operation) = self.operations.try_lock_world(world.world.world_id) else {
                 continue;
             };
             self.reconcile_locked(world, &operation)?;
         }
-        let stored = self.store.list_owned(owner).map_err(map_store_error)?;
+        let stored = self.worlds(owner).map_err(map_store_error)?;
         let mut disk_usage_bytes = std::collections::BTreeMap::new();
         for world in &stored {
             let usage = self.disk_usage(world)?;
@@ -345,18 +439,14 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
     }
 
     fn get(&self, owner: &str, name: &WorldName) -> Result<Response, ApiError> {
-        let stored = self
-            .store
-            .get_owned_by_name(owner, name)
-            .map_err(map_store_error)?;
+        let stored = self.world_by_name(owner, name).map_err(map_store_error)?;
         let operation = self
             .operations
             .try_lock_world(stored.world.world_id)
             .ok_or_else(|| ApiError::new(ErrorCode::Conflict, "world operation is active"))?;
         self.reconcile_locked(&stored, &operation)?;
         let world = self
-            .store
-            .get_owned_by_id(owner, stored.world.world_id)
+            .world_by_id(owner, stored.world.world_id)
             .map_err(map_store_error)?
             .world;
         Ok(Response::World {
@@ -365,19 +455,13 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
     }
 
     fn start(&self, owner: &str, world_id: WorldId) -> Result<Response, ApiError> {
-        let stored = self
-            .store
-            .get_owned_by_id(owner, world_id)
-            .map_err(map_store_error)?;
+        let stored = self.world_by_id(owner, world_id).map_err(map_store_error)?;
         let operation = self
             .operations
             .try_lock_world(world_id)
             .ok_or_else(|| ApiError::new(ErrorCode::Conflict, "world operation is active"))?;
         self.reconcile_locked(&stored, &operation)?;
-        let stored = self
-            .store
-            .get_owned_by_id(owner, world_id)
-            .map_err(map_store_error)?;
+        let stored = self.world_by_id(owner, world_id).map_err(map_store_error)?;
         if matches!(stored.world.status, WorldStatus::Running) {
             return Ok(Response::World {
                 world: Box::new(stored.world),
@@ -413,8 +497,7 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
         };
         self.apply_world(&stored, &access)?;
         let world = self
-            .store
-            .get_owned_by_id(owner, world_id)
+            .world_by_id(owner, world_id)
             .map_err(map_store_error)?
             .world;
         Ok(Response::World {
@@ -423,12 +506,23 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
     }
 
     fn delete(&self, owner: &str, world_id: WorldId) -> Result<Response, ApiError> {
+        self.world_by_id(owner, world_id).map_err(map_store_error)?;
+        self.delete_tree(world_id)?;
+        Ok(Response::WorldDeleted { world_id })
+    }
+
+    /// Deletes the worlds a world created, recursively, then the world.
+    fn delete_tree(&self, world_id: WorldId) -> Result<(), ApiError> {
+        let children = self
+            .store
+            .list_owned(&world_owner(world_id))
+            .map_err(map_store_error)?;
+        for child in children {
+            self.delete_tree(child.world.world_id)?;
+        }
         let _operation = self.operations.try_lock_world(world_id).ok_or_else(|| {
             ApiError::new(ErrorCode::Conflict, "world operation is active").retryable()
         })?;
-        self.store
-            .get_owned_by_id(owner, world_id)
-            .map_err(map_store_error)?;
         self.store
             .mark_destroying(world_id)
             .map_err(map_store_error)?;
@@ -443,7 +537,17 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
             return Err(ApiError::new(ErrorCode::Backend, message));
         }
         self.store.delete(world_id).map_err(map_store_error)?;
-        Ok(Response::WorldDeleted { world_id })
+        if let Some(path) = self.world_key_path(world_id) {
+            if let Err(error) = std::fs::remove_file(&path) {
+                if error.kind() != std::io::ErrorKind::NotFound {
+                    eprintln!(
+                        "wt-server: remove world SSH key {}: {error}",
+                        path.display()
+                    );
+                }
+            }
+        }
+        Ok(())
     }
 
     fn rename(
@@ -452,9 +556,7 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
         world_id: WorldId,
         new_name: &WorldName,
     ) -> Result<Response, ApiError> {
-        self.store
-            .get_owned_by_id(owner, world_id)
-            .map_err(map_store_error)?;
+        self.world_by_id(owner, world_id).map_err(map_store_error)?;
         let _operation = self
             .operations
             .try_lock_world(world_id)
@@ -463,8 +565,7 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
             .rename(world_id, new_name)
             .map_err(map_store_error)?;
         let world = self
-            .store
-            .get_owned_by_id(owner, world_id)
+            .world_by_id(owner, world_id)
             .map_err(map_store_error)?
             .world;
         Ok(Response::World {

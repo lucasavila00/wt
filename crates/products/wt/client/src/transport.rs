@@ -455,6 +455,10 @@ fn start_hint(context: &Context) -> String {
         ContextKind::BareMetalSsh { host } => {
             format!("verify that OpenSSH is installed and `ssh {host}` works")
         }
+        ContextKind::ParentWorld => {
+            "verify that `wtg` is installed in this world and the world was created by WT"
+                .to_owned()
+        }
     }
 }
 
@@ -465,6 +469,10 @@ fn retry_hint(context: &Context) -> String {
         }
         ContextKind::BareMetalSsh { host } => {
             format!("retry the command; if it fails again, check `ssh {host}`")
+        }
+        ContextKind::ParentWorld => {
+            "retry the command; if it fails again, ask the host operator to check `wts.service`"
+                .to_owned()
         }
     }
 }
@@ -477,6 +485,9 @@ fn server_hint(context: &Context) -> String {
         ContextKind::BareMetalSsh { host } => {
             format!("check `ssh {host}` and `ssh {host} systemctl status wts.service`")
         }
+        ContextKind::ParentWorld => {
+            "ask the host operator to check `journalctl -u wts.service`".to_owned()
+        }
     }
 }
 
@@ -487,6 +498,9 @@ fn version_hint(context: &Context) -> String {
         }
         ContextKind::BareMetalSsh { host } => {
             format!("install protocol-compatible `wt` and `wt-server` versions on {host}")
+        }
+        ContextKind::ParentWorld => {
+            "this world's image is older than the host server; create a new world".to_owned()
         }
     }
 }
@@ -499,6 +513,7 @@ fn helper_command(context: &Context) -> Command {
     match &context.kind {
         ContextKind::BareMetalLocal => cmd!("wts", "api"),
         ContextKind::BareMetalSsh { host } => cmd!("ssh", "--", host, "wts", "api"),
+        ContextKind::ParentWorld => cmd!("wtg", "control"),
     }
 }
 

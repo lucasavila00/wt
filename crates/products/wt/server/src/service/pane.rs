@@ -3,7 +3,7 @@ use wt_control_protocol::{ApiError, PaneObservation, Response};
 
 impl<W, G: PaneObservationStore> Service<W, G> {
     pub(super) fn list_pane_observations(&self, owner: &str) -> Result<Response, ApiError> {
-        let worlds = self.store.list_owned(owner).map_err(map_store_error)?;
+        let worlds = self.worlds(owner).map_err(map_store_error)?;
         let mut panes = Vec::new();
         for stored in worlds {
             let world = stored.world;

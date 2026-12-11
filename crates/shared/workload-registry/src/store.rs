@@ -193,6 +193,43 @@ impl Store {
         })
     }
 
+    /// Every world regardless of owner, for the host's own requests.
+    pub fn list_all(&self) -> Result<Vec<StoredWorld>, StoreError> {
+        self.registry.read(|connection| {
+            worlds::table
+                .order((worlds::created_at_unix_ms, worlds::world_id))
+                .select(WorldRow::as_select())
+                .load::<WorldRow>(connection)?
+                .into_iter()
+                .map(TryInto::try_into)
+                .collect()
+        })
+    }
+
+    pub fn get_by_name(&self, name: &WorldName) -> Result<StoredWorld, StoreError> {
+        self.registry.read(|connection| {
+            worlds::table
+                .filter(worlds::name.eq(name.as_str()))
+                .select(WorldRow::as_select())
+                .first::<WorldRow>(connection)
+                .optional()?
+                .ok_or(StoreError::NotFound)?
+                .try_into()
+        })
+    }
+
+    pub fn get_by_id(&self, world_id: WorldId) -> Result<StoredWorld, StoreError> {
+        self.registry.read(|connection| {
+            worlds::table
+                .find(world_id.to_string())
+                .select(WorldRow::as_select())
+                .first::<WorldRow>(connection)
+                .optional()?
+                .ok_or(StoreError::NotFound)?
+                .try_into()
+        })
+    }
+
     pub fn reconcile_interrupted(&self) -> Result<(), StoreError> {
         self.registry.read(|connection| {
             diesel::update(
@@ -542,6 +579,40 @@ mod tests {
                 .name,
             first.name
         );
+    }
+
+    #[test]
+    fn unscoped_queries_see_every_owner() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::open(&temp.path().join("registry.db")).unwrap();
+        let host = new_world("host-made");
+        let mut child = new_world("world-made");
+        child.owner = "world:parent".into();
+        store.insert(&host).unwrap();
+        store.insert(&child).unwrap();
+
+        let owners = store
+            .list_all()
+            .unwrap()
+            .into_iter()
+            .map(|stored| stored.world.owner)
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(
+            owners,
+            ["owner".to_owned(), "world:parent".to_owned()].into()
+        );
+        assert_eq!(
+            store.get_by_id(child.world_id).unwrap().world.owner,
+            "world:parent"
+        );
+        assert_eq!(
+            store.get_by_name(&child.name).unwrap().world.world_id,
+            child.world_id
+        );
+        assert!(matches!(
+            store.get_owned_by_id("owner", child.world_id),
+            Err(StoreError::NotFound)
+        ));
     }
 
     #[test]

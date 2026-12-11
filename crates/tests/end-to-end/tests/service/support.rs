@@ -10,6 +10,9 @@ use wt_server::operations::Operations;
 use wt_server::service::{PaneObservationStore, Service};
 use wt_workload_registry::Store;
 
+/// A world's own public key and the key of the world that created it.
+pub(crate) type ProvisionedKeys = (String, Option<String>);
+
 #[derive(Clone, Default)]
 pub(crate) struct Worker {
     pub(crate) provisions: Arc<AtomicUsize>,
@@ -19,6 +22,7 @@ pub(crate) struct Worker {
     pub(crate) stops: Arc<AtomicUsize>,
     pub(crate) destroyed_disks: Arc<Mutex<Vec<WorldId>>>,
     pub(crate) provisioned_disks: Arc<Mutex<Vec<WorldId>>>,
+    pub(crate) provisioned_keys: Arc<Mutex<Vec<ProvisionedKeys>>>,
     pub(crate) provision_gate: Option<Arc<(Mutex<bool>, Condvar)>>,
     pub(crate) missing: bool,
     pub(crate) changed_guest_identity: bool,
@@ -60,6 +64,10 @@ impl WorldWorker for Worker {
     ) -> Result<GuestAccess, WorkerError> {
         self.provisions.fetch_add(1, Ordering::SeqCst);
         self.provisioned_disks.lock().unwrap().push(spec.world_id);
+        self.provisioned_keys.lock().unwrap().push((
+            spec.world_key.public_key.clone(),
+            spec.parent_public_key.map(str::to_owned),
+        ));
         if let Some(gate) = &self.provision_gate {
             let (ready, wake) = &**gate;
             let mut released = ready.lock().unwrap();

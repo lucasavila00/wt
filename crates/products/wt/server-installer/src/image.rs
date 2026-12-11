@@ -42,7 +42,7 @@ const GUEST_INPUTS: &[(&str, &str, &[u8])] = &[
     ("guest-prepare", "/var/tmp/wt-guest-prepare", GUEST_PREPARE),
     ("xdg-open", "/var/tmp/wt-xdg-open", GUEST_XDG_OPEN),
 ];
-const GUEST_BINARY_INPUTS: &[(&str, &str)] = &[("wtg", "/var/tmp/wtg")];
+const GUEST_BINARY_INPUTS: &[(&str, &str)] = &[("wtg", "/var/tmp/wtg"), ("wt", "/var/tmp/wt")];
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct ImageManifest {

@@ -12,6 +12,10 @@ use wt_libvirt_kvm::{
 use wt_world::WorldId;
 
 const PREPARE: &str = "/usr/local/libexec/wt-guest-prepare";
+/// The world's own SSH identity, used by the `wt` client inside it to reach
+/// the worlds it creates.
+pub const WORLD_KEY_PATH: &str = "/home/wt/.ssh/wt_world_ed25519";
+
 pub struct WorldProvisionSpec<'a> {
     pub world_id: WorldId,
     pub memory_mib: u64,
@@ -19,6 +23,10 @@ pub struct WorldProvisionSpec<'a> {
     pub disk_gib: u64,
     pub git_user_name: &'a str,
     pub git_user_email: &'a str,
+    pub world_key: &'a WorldKey,
+    /// Public key of the world that requested this one; its `wt` client may
+    /// log in. `None` for worlds the host created.
+    pub parent_public_key: Option<&'a str>,
 }
 
 #[derive(Clone, Debug)]
@@ -61,7 +69,8 @@ impl<P: MachineProvider> crate::WorldWorker for Worker<P> {
         let phase_started = Instant::now();
         let readiness_key = ReadinessKey::generate()?;
         crate::write_creation_timing(log, "generate readiness key", phase_started.elapsed())?;
-        let authorized_keys = [readiness_key.public_key.clone()];
+        let mut authorized_keys = vec![readiness_key.public_key.clone()];
+        authorized_keys.extend(spec.parent_public_key.map(str::to_owned));
         let phase_started = Instant::now();
         let machine = self.provider.create(
             &MachineSpec {
@@ -98,6 +107,9 @@ impl<P: MachineProvider> crate::WorldWorker for Worker<P> {
             log,
         )?;
         crate::write_creation_timing(log, "configure guest", phase_started.elapsed())?;
+        let phase_started = Instant::now();
+        install_world_key(machine.transport.as_ref(), spec.world_key, deadline)?;
+        crate::write_creation_timing(log, "install world SSH key", phase_started.elapsed())?;
         let phase_started = Instant::now();
         let access = inspect_machine(&machine, self.readiness_timeout, log)?;
         crate::write_creation_timing(log, "inspect guest SSH", phase_started.elapsed())?;
@@ -160,6 +172,49 @@ impl<P: MachineProvider> crate::WorldWorker for Worker<P> {
     fn disk_usage(&self, world_id: WorldId) -> Result<u64, WorkerError> {
         self.provider.disk_usage(world_id)
     }
+}
+
+/// An ed25519 key pair generated on the host for one world.
+pub struct WorldKey {
+    private_key: Vec<u8>,
+    pub public_key: String,
+}
+
+impl WorldKey {
+    pub fn generate() -> Result<Self, WorkerError> {
+        let key = ReadinessKey::generate()?;
+        let private_key = fs::read(key.private_key())
+            .map_err(|error| WorkerError::new(format!("read world SSH key: {error}")))?;
+        Ok(Self {
+            private_key,
+            public_key: key.public_key,
+        })
+    }
+}
+
+fn install_world_key(
+    transport: &dyn GuestTransport,
+    key: &WorldKey,
+    deadline: Instant,
+) -> Result<(), WorkerError> {
+    let public_key = format!("{}\n", key.public_key);
+    let public_path = format!("{WORLD_KEY_PATH}.pub");
+    for (path, contents, mode) in [
+        (WORLD_KEY_PATH, key.private_key.as_slice(), 0o600),
+        (public_path.as_str(), public_key.as_bytes(), 0o644),
+    ] {
+        transport
+            .write_file(&wt_libvirt_kvm::WriteFileRequest {
+                path,
+                contents,
+                owner: crate::GUEST_USER,
+                group: crate::GUEST_GROUP,
+                mode,
+                deadline,
+            })
+            .map_err(WorkerError::from)?;
+    }
+    Ok(())
 }
 
 struct ReadinessKey {
@@ -379,6 +434,11 @@ mod tests {
                     disk_gib: 16,
                     git_user_name: "WT",
                     git_user_email: "wt@example.com",
+                    world_key: &WorldKey {
+                        private_key: Vec::new(),
+                        public_key: String::new(),
+                    },
+                    parent_public_key: None,
                 },
                 &mut std::io::sink(),
             )

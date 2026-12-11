@@ -100,7 +100,7 @@ pub(crate) fn guest_settings(
     known_hosts_file: &str,
 ) -> Result<Vec<(&'static str, String)>> {
     let (proxy_jump, compression) = match &context.kind {
-        ContextKind::BareMetalLocal => (None, "no"),
+        ContextKind::BareMetalLocal | ContextKind::ParentWorld => (None, "no"),
         ContextKind::BareMetalSsh { host } => {
             validate_ssh_host(&context.name, host)?;
             (Some(host.clone()), "yes")
@@ -121,6 +121,11 @@ pub(crate) fn guest_settings(
     ];
     if let Some(host) = proxy_jump {
         settings.push(("ProxyJump", host));
+    }
+    if context.kind == ContextKind::ParentWorld {
+        // Worlds created by this world authorize only its own key.
+        settings.push(("IdentityFile", "~/.ssh/wt_world_ed25519".to_owned()));
+        settings.push(("IdentitiesOnly", "yes".to_owned()));
     }
     Ok(settings)
 }
@@ -184,6 +189,7 @@ mod tests {
         ContextWorld {
             context: "local".into(),
             disk_usage_bytes: None,
+            created_by: None,
             world: World {
                 world_id: Uuid::new_v4().into(),
                 name: WorldName::parse(name).unwrap(),
@@ -282,6 +288,7 @@ mod tests {
             &[ContextWorld {
                 context: "local".into(),
                 disk_usage_bytes: None,
+                created_by: None,
                 world,
             }],
         )
@@ -296,6 +303,7 @@ mod tests {
             &[ContextWorld {
                 context: "local".into(),
                 disk_usage_bytes: None,
+                created_by: None,
                 world: replacement_world,
             }],
         )
@@ -339,6 +347,7 @@ mod tests {
             &[ContextWorld {
                 context: "local".into(),
                 disk_usage_bytes: None,
+                created_by: None,
                 world,
             }],
         )
@@ -379,6 +388,7 @@ mod tests {
             &[ContextWorld {
                 context: "local".into(),
                 disk_usage_bytes: None,
+                created_by: None,
                 world,
             }],
         )
@@ -478,6 +488,7 @@ mod tests {
             &[ContextWorld {
                 context: "local".into(),
                 disk_usage_bytes: None,
+                created_by: None,
                 world,
             }],
         )
@@ -498,6 +509,7 @@ mod tests {
         let world = |id: Uuid, context: &str| ContextWorld {
             context: context.into(),
             disk_usage_bytes: None,
+            created_by: None,
             world: World {
                 world_id: id.into(),
                 name: WorldName::parse("same").unwrap(),
@@ -554,6 +566,7 @@ mod tests {
         let world = |name: &str, host: &str| ContextWorld {
             context: "lab".into(),
             disk_usage_bytes: None,
+            created_by: None,
             world: World {
                 world_id: Uuid::new_v4().into(),
                 name: WorldName::parse(name).unwrap(),

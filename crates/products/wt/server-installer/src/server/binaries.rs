@@ -37,10 +37,13 @@ pub(super) fn build_static(runner: &impl Runner) -> Result<()> {
             "guest",
             "--bin",
             "wtg",
+            "--bin",
+            "wt",
         )),
-        "build static wtg",
+        "build static guest binaries",
     )?;
     validate_static_binary(runner, &guest_binary("wtg"), "wtg")?;
+    validate_static_binary(runner, &guest_binary("wt"), "wt")?;
     Ok(())
 }
 

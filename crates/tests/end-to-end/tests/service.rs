@@ -7,6 +7,8 @@ use wt_workload_registry::Store;
 
 #[path = "service/stop.rs"]
 mod stop;
+#[path = "service/sub_worlds.rs"]
+mod sub_worlds;
 #[path = "service/support.rs"]
 mod support;
 use support::{create, service, Gateway, Worker};

@@ -17,4 +17,9 @@ impl StateConfig {
     pub fn database_path(&self) -> PathBuf {
         self.state_dir.join("instances.db")
     }
+
+    /// Each world's SSH public key, `<world-id>.pub`.
+    pub fn world_keys_dir(&self) -> PathBuf {
+        self.state_dir.join("world-keys")
+    }
 }

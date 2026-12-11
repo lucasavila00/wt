@@ -4,19 +4,13 @@ use wt_guest::WorldWorker;
 
 impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
     pub(super) fn stop(&self, owner: &str, world_id: WorldId) -> Result<Response, ApiError> {
-        let stored = self
-            .store
-            .get_owned_by_id(owner, world_id)
-            .map_err(map_store_error)?;
+        let stored = self.world_by_id(owner, world_id).map_err(map_store_error)?;
         let operation = self
             .operations
             .try_lock_world(world_id)
             .ok_or_else(|| ApiError::new(ErrorCode::Conflict, "world operation is active"))?;
         self.reconcile_locked(&stored, &operation)?;
-        let stored = self
-            .store
-            .get_owned_by_id(owner, world_id)
-            .map_err(map_store_error)?;
+        let stored = self.world_by_id(owner, world_id).map_err(map_store_error)?;
         if stored.world.status == WorldStatus::Stopped {
             return Ok(Response::World {
                 world: Box::new(stored.world),
@@ -39,8 +33,7 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
             eprintln!("wt-server: deactivate stopped world pane observations: {error}");
         }
         let world = self
-            .store
-            .get_owned_by_id(owner, world_id)
+            .world_by_id(owner, world_id)
             .map_err(map_store_error)?
             .world;
         Ok(Response::World {

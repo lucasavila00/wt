@@ -11,6 +11,8 @@ pub struct ContextWorld {
     pub context: String,
     pub world: World,
     pub disk_usage_bytes: Option<u64>,
+    /// Name of the world that created this one, when another world did.
+    pub created_by: Option<String>,
 }
 
 #[derive(Debug)]
@@ -84,7 +86,11 @@ pub fn format_detail(item: &ContextWorld) -> String {
         ),
         _ => world.last_error.as_deref().unwrap_or("-").to_owned(),
     };
-    detail
+    match &item.created_by {
+        Some(parent) if detail == "-" => format!("created by {parent}"),
+        Some(parent) => format!("created by {parent}; {detail}"),
+        None => detail,
+    }
 }
 
 fn format_disk_usage(bytes: u64) -> String {
@@ -156,12 +162,21 @@ fn list_all_inner(
         };
         capacity = capacity.saturating_add(context_capacity);
         capacity_by_context.insert(context.name.clone(), context_capacity);
+        let names = worlds
+            .iter()
+            .map(|world| (world.world_id.to_string(), world.name.to_string()))
+            .collect::<HashMap<_, _>>();
         all.extend(worlds.into_iter().map(|world| {
             let disk_usage_bytes = disk_usage_bytes.get(&world.world_id).copied();
+            let created_by = world
+                .owner
+                .strip_prefix("world:")
+                .map(|id| names.get(id).cloned().unwrap_or_else(|| id.to_owned()));
             ContextWorld {
                 context: context.name.clone(),
                 world,
                 disk_usage_bytes,
+                created_by,
             }
         }));
     }
@@ -238,6 +253,7 @@ mod tests {
         ContextWorld {
             context: context.into(),
             disk_usage_bytes: None,
+            created_by: None,
             world: World {
                 world_id: Uuid::new_v4().into(),
                 name: WorldName::parse(name).unwrap(),

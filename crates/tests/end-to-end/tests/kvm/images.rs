@@ -55,6 +55,7 @@ pub(crate) fn isolated_test_images(
             "/usr/local/libexec/wt-guest-observation-relay",
         ),
         (binary_dir.join("wtg"), "/usr/local/bin/wtg"),
+        (binary_dir.join("guest-wt"), "/usr/local/bin/wt"),
     ];
     let mut customize = cmd!(
         "sudo",

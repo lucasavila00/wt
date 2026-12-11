@@ -78,6 +78,9 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
   If Cargo compiled `virt-sys` before `libvirt-dev` was installed, run
   `cargo clean -p virt-sys` once so its native link metadata is regenerated.
 - Current system: Ubuntu 24.04 amd64 servers, local and OpenSSH client contexts, libvirt/KVM, and SSH access to guests. After upgrading WT, operators run `make nuke` and reinstall; there is no migration path.
+- Worlds manage their own sub-worlds with the preinstalled `wt` and its
+  `host` context over vsock (ADR 0089). Keep `wt help` complete enough that an
+  agent inside a world can work from it alone.
 - Guest SSH and OpenSSH transport to `wt-server` are in scope; runtime environment overrides and emulation fallback are not.
 - Keep `wt-server` slim. Host setup belongs in `wt-server-installer`. Real-system tests belong in `wt-end-to-end-tests`.
 - Guest golden images are minimal: OS base, SSH, Byobu with a recent tmux

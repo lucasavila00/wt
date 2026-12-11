@@ -77,8 +77,9 @@ Every command except `wt shell` runs without prompts. `wt ls --json` prints a
 JSON array, and `wt new`, `wt start`, and `wt stop` accept `--json` to print
 the resulting world. Each world object has `context`, `name`, `target`
 (`CONTEXT.WORLD`), `world_id`, `status`, `vcpus`, `memory_mib`, `disk_gib`,
-`disk_usage_bytes`, `guest_ip`, `last_error`, and `ssh_alias` (the `-direct`
-alias, or `null` without SSH access).
+`disk_usage_bytes`, `guest_ip`, `last_error`, `ssh_alias` (the `-direct`
+alias, or `null` without SSH access), and `created_by` (the world that created
+it, or `null`).
 
 `wt exec` runs one command in a running world. Arguments after `--` are passed
 as an argument vector, quoted for the guest shell; use `bash -c` for pipelines.
@@ -106,6 +107,25 @@ wt rm scratch
 works and contacts only that context, while a short name must be unique across
 every reachable context. They connect with the world's current host keys and
 jump host directly, so they do not depend on the managed SSH inventory.
+
+## From inside a world
+
+Every world has `wt` preinstalled with one context, `host`
+(`kind = "parent_world"`). It talks to the server that runs the world over
+vsock, so it needs no credentials, and it sees and manages only the worlds this
+world created. Removing a world also removes every world it created. On the
+workstation, `wt ls` shows those worlds with `created by <world>`, and
+`--json` has a matching `created_by` field.
+
+```bash
+# inside world "dev"
+wt new sub --json
+wt exec sub -- sh -c 'uname -a; nproc'
+wt rm sub
+```
+
+Sub-worlds share the server's capacity and name space. `wt help` is written so
+an agent can start from it alone.
 
 ## Managed SSH
 

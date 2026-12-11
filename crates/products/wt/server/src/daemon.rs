@@ -67,8 +67,58 @@ pub fn serve(
     Ok(())
 }
 
+/// Serves the control API to worlds over vsock. Each connection runs as the
+/// calling world, `world:<id>`, so it sees only the worlds that world created.
+pub fn serve_vsock(
+    port: u32,
+    resolve_world: impl Fn(u32) -> Result<Option<wt_world::WorldId>> + Send + 'static,
+    handler: impl Fn(&str, ApiRequest, &mut dyn Write) -> ApiResponse + Send + Sync + 'static,
+) -> Result<()> {
+    let listener = wt_observation::VsockListener::bind(u32::MAX, port)
+        .with_context(|| format!("bind control vsock port {port}"))?;
+    let handler = Arc::new(handler);
+    std::thread::Builder::new()
+        .name("wt-control-vsock".to_owned())
+        .spawn(move || loop {
+            let (stream, cid) = match listener.accept() {
+                Ok(accepted) => accepted,
+                Err(error) => {
+                    eprintln!("wt-server: accept world control connection: {error}");
+                    continue;
+                }
+            };
+            let world_id = match resolve_world(cid) {
+                Ok(Some(world_id)) => world_id,
+                Ok(None) => {
+                    eprintln!("wt-server: world control: no WT world uses vsock CID {cid}");
+                    continue;
+                }
+                Err(error) => {
+                    eprintln!("wt-server: world control: resolve vsock CID {cid}: {error:#}");
+                    continue;
+                }
+            };
+            let owner = crate::service::world_owner(world_id);
+            let handler = Arc::clone(&handler);
+            let spawned = std::thread::Builder::new()
+                .name("wt-control-world".to_owned())
+                .spawn(move || {
+                    let handle =
+                        |request, progress: &mut dyn Write| handler(&owner, request, progress);
+                    if let Err(error) = handle_stream(stream, &handle) {
+                        eprintln!("wt-server: world control connection: {error:#}");
+                    }
+                });
+            if let Err(error) = spawned {
+                eprintln!("wt-server: start world control handler: {error}");
+            }
+        })
+        .context("start world control listener")?;
+    Ok(())
+}
+
 fn handle_stream(
-    mut stream: UnixStream,
+    mut stream: impl Read + Write,
     handler: &(impl Fn(ApiRequest, &mut dyn Write) -> ApiResponse + ?Sized),
 ) -> Result<()> {
     let mut request = Vec::new();
