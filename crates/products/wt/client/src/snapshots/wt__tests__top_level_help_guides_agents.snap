@@ -53,7 +53,10 @@ Worlds inside worlds:
   creates, lists, runs commands in and deletes only the worlds this world
   created; deleting a world also deletes every world it created. Create one
   when work needs its own machine; otherwise run programs side by side in
-  this world's Byobu windows.
+  this world's Byobu windows. From inside a world, `wt pane` sees only the
+  panes of worlds this world created, not this world's own panes; an empty
+  `wt pane ls` there does not mean nothing is running in this world. This
+  world's own panes are seen from the workstation or in its Byobu session.
 
 Running subagents:
   wt pane new NAME --cwd repo -- opencode     Start a program in a Byobu
