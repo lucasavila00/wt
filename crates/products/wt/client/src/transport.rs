@@ -113,6 +113,8 @@ pub fn rejection(context: &Context, error: &ApiError) -> ContextError {
             }
         }
         wt_control_protocol::ErrorCode::UnsupportedProtocol => version_hint(context),
+        wt_control_protocol::ErrorCode::Conflict => retry_hint(context),
+        _ if error.retryable => retry_hint(context),
         _ => server_hint(context),
     };
     context_error(
@@ -580,6 +582,24 @@ mod tests {
         error: context lab could not be queried: server rejected the request
           unsupported protocol: unsupported protocol version 5; expected 4
           hint: install protocol-compatible `wt` and `wt-server` versions on wt-lab
+        "###);
+    }
+
+    #[test]
+    fn retryable_conflict_rejection_has_a_retry_hint() {
+        let context = Context {
+            name: "local".into(),
+            kind: ContextKind::BareMetalLocal,
+        };
+        let error = ApiError::new(
+            wt_control_protocol::ErrorCode::Conflict,
+            "world operation is active",
+        )
+        .retryable();
+        insta::assert_snapshot!(rejection(&context, &error).diagnostic("error"), @r###"
+        error: context local could not be queried: server rejected the request
+          conflict: world operation is active
+          hint: retry the command; if it fails again, check `systemctl status wts.service`
         "###);
     }
 

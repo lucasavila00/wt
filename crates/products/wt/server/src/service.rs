@@ -472,10 +472,9 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
 
     fn start(&self, owner: &str, world_id: WorldId) -> Result<Response, ApiError> {
         let stored = self.world_by_id(owner, world_id).map_err(map_store_error)?;
-        let operation = self
-            .operations
-            .try_lock_world(world_id)
-            .ok_or_else(|| ApiError::new(ErrorCode::Conflict, "world operation is active"))?;
+        let operation = self.operations.try_lock_world(world_id).ok_or_else(|| {
+            ApiError::new(ErrorCode::Conflict, "world operation is active").retryable()
+        })?;
         self.reconcile_locked(&stored, &operation)?;
         let stored = self.world_by_id(owner, world_id).map_err(map_store_error)?;
         if matches!(stored.world.status, WorldStatus::Running) {
@@ -573,10 +572,9 @@ impl<W: WorldWorker, G: PaneObservationStore> Service<W, G> {
         new_name: &WorldName,
     ) -> Result<Response, ApiError> {
         self.world_by_id(owner, world_id).map_err(map_store_error)?;
-        let _operation = self
-            .operations
-            .try_lock_world(world_id)
-            .ok_or_else(|| ApiError::new(ErrorCode::Conflict, "world operation is active"))?;
+        let _operation = self.operations.try_lock_world(world_id).ok_or_else(|| {
+            ApiError::new(ErrorCode::Conflict, "world operation is active").retryable()
+        })?;
         self.store
             .rename(world_id, new_name)
             .map_err(map_store_error)?;
