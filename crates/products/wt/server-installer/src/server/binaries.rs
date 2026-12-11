@@ -63,7 +63,7 @@ pub(crate) fn guest_binary(name: &str) -> PathBuf {
         .join(name)
 }
 
-fn server_binary() -> PathBuf {
+pub(crate) fn server_binary() -> PathBuf {
     Path::new("target/release/wts").to_owned()
 }
 

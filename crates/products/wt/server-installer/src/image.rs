@@ -331,7 +331,11 @@ fn build_image_inner<R: Runner>(context: &BuildContext<'_, R>, build_dir: &Path)
 /// The probe boots a world, which creates world storage owned by whoever runs
 /// it, so it runs as `wt` like the server does.
 fn probe_as_wt(runner: &impl Runner, input: &InstallInput, image: &Path) -> Result<()> {
-    let installer = std::env::current_exe().context("locate the installer binary")?;
+    // Not current_exe(): the install rebuilds target/release/wts while this
+    // process runs, which leaves current_exe() naming a deleted file.
+    let installer = std::env::current_dir()
+        .context("locate the source checkout")?
+        .join(crate::server::binaries::server_binary());
     runner.run(
         crate::support::as_wt(cmd!(
             installer,
