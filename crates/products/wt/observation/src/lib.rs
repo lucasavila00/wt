@@ -1,5 +1,6 @@
 extern crate self as wt_observation;
 
+mod frame;
 mod protocol;
 #[path = "relay.rs"]
 pub mod relay_command;
@@ -7,6 +8,7 @@ mod store;
 mod stream;
 mod vsock;
 
+pub use frame::{pane_frame, screen_fingerprint};
 pub use protocol::{
     valid_byobu_pane_id, valid_byobu_tmux_session, validate_pane_observations, ClientOperation,
     ClientRequest, ControlRequest, ControlResponse, PaneObservation, TransportRequest,

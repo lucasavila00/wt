@@ -147,15 +147,10 @@ fn validate_context(
         pane.render
             .validate()
             .map_err(|error| invalid(context, error, &pane.pane_id))?;
-        if !valid_display_text(&pane.cwd, 4096)
-            || pane
-                .git_branch
-                .as_deref()
-                .is_some_and(|branch| !valid_display_text(branch, 255))
-        {
+        if !valid_display_text(&pane.cwd, 4096) {
             return Err(invalid(
                 context,
-                "safe current working directory and Git branch",
+                "safe current working directory",
                 &pane.cwd,
             ));
         }
@@ -212,7 +207,6 @@ fn validate_context(
                 world_name: world.world_name.to_string(),
                 changed_at_unix_ms: pane.changed_at_unix_ms,
                 cwd: pane.cwd,
-                git_branch: pane.git_branch,
                 render: pane.render,
             },
         });

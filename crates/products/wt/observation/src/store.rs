@@ -26,7 +26,6 @@ pub struct PaneObservationSnapshot {
     pub pane_id: String,
     screen_fingerprint: String,
     pub cwd: String,
-    pub git_branch: Option<String>,
     pub changed_at_unix_ms: i64,
     pub observed_at_unix_ms: i64,
     pub render: wt_control_protocol::PaneRender,
@@ -123,8 +122,7 @@ impl Gateway {
             world_id,
             panes,
             observed_at_unix_ms,
-        );
-        Ok(())
+        )
     }
 
     pub fn pane_observations(
@@ -203,41 +201,62 @@ fn replace_pane_observations(
     world_id: wt_world::WorldId,
     panes: &[crate::PaneObservation],
     observed_at_unix_ms: i64,
-) {
+) -> Result<()> {
     if panes.is_empty() {
         observations.remove(&world_id);
-        return;
+        return Ok(());
     }
     let existing = observations.get(&world_id);
     let replacements = panes
         .iter()
         .map(|pane| {
-            let changed_at_unix_ms = existing
-                .and_then(|existing| {
-                    existing.iter().find(|snapshot| {
-                        snapshot.tmux_session == pane.tmux_session
-                            && snapshot.pane_id == pane.pane_id
-                            && snapshot.screen_fingerprint == pane.screen_fingerprint
-                    })
+            let previous = existing.and_then(|existing| {
+                existing.iter().find(|snapshot| {
+                    snapshot.tmux_session == pane.tmux_session
+                        && snapshot.pane_id == pane.pane_id
+                        && snapshot.screen_fingerprint == pane.screen_fingerprint
                 })
-                .map_or(observed_at_unix_ms, |snapshot| snapshot.changed_at_unix_ms);
-            crate::PaneObservationSnapshot {
+            });
+            let frame = match (&pane.capture, previous) {
+                (Some(capture), _) => {
+                    if crate::screen_fingerprint(capture.as_bytes()) != pane.screen_fingerprint {
+                        bail!(
+                            "pane {} capture does not match its fingerprint",
+                            pane.pane_id
+                        );
+                    }
+                    let frame = crate::pane_frame(capture.as_bytes(), pane.rows, pane.columns);
+                    frame
+                        .validate()
+                        .map_err(|error| anyhow::anyhow!("invalid pane frame: {error}"))?;
+                    frame
+                }
+                (None, Some(previous))
+                    if previous.render.frame.rows == pane.rows
+                        && previous.render.frame.columns == pane.columns =>
+                {
+                    previous.render.frame.clone()
+                }
+                (None, _) => bail!("pane capture required for {}", pane.pane_id),
+            };
+            Ok(crate::PaneObservationSnapshot {
                 tmux_session: pane.tmux_session.clone(),
                 pane_id: pane.pane_id.clone(),
                 screen_fingerprint: pane.screen_fingerprint.clone(),
                 cwd: pane.cwd.clone(),
-                git_branch: pane.git_branch.clone(),
-                changed_at_unix_ms,
+                changed_at_unix_ms: previous
+                    .map_or(observed_at_unix_ms, |previous| previous.changed_at_unix_ms),
                 observed_at_unix_ms,
                 render: wt_control_protocol::PaneRender {
                     window_index: pane.window_index,
                     window_name: pane.window_name.clone(),
-                    frame: pane.frame.clone(),
+                    frame,
                 },
-            }
+            })
         })
-        .collect();
+        .collect::<Result<_>>()?;
     observations.insert(world_id, replacements);
+    Ok(())
 }
 
 fn advance_pane_generation(observations: &mut WorldState, world_id: WorldId) {
@@ -264,57 +283,80 @@ fn parse_world_id(world_id: &str) -> Result<WorldId> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wt_control_protocol::{PaneCell, PaneColor, PaneFrame};
 
-    #[test]
-    fn pane_observations_are_complete_transient_world_snapshots() {
-        let frame = PaneFrame {
-            rows: 1,
-            columns: 1,
-            cells: vec![PaneCell {
-                text: "C".into(),
-                foreground: PaneColor::Default,
-                background: PaneColor::Default,
-                bold: false,
-                italic: false,
-                underlined: false,
-                inverse: false,
-            }],
-        };
-        let panes = [crate::PaneObservation {
+    fn pane(capture: Option<&str>) -> crate::PaneObservation {
+        crate::PaneObservation {
             tmux_session: "wt-host".into(),
             pane_id: "%1".into(),
             window_index: 0,
             window_name: "shell".into(),
-            screen_fingerprint: "a".repeat(64),
+            screen_fingerprint: crate::screen_fingerprint(b"C"),
             cwd: "/home/wt".into(),
-            git_branch: None,
-            frame: frame.clone(),
-        }];
+            rows: 1,
+            columns: 1,
+            capture: capture.map(Into::into),
+        }
+    }
+
+    #[test]
+    fn pane_observations_are_complete_transient_world_snapshots() {
         let world_id = Uuid::nil().into();
         let mut observations = std::collections::BTreeMap::new();
 
-        replace_pane_observations(&mut observations, world_id, &panes, 10);
-        assert_eq!(observations[&world_id][0].render.frame, frame);
+        replace_pane_observations(&mut observations, world_id, &[pane(Some("C"))], 10).unwrap();
+        assert_eq!(observations[&world_id][0].render.frame.cells[0].text, "C");
         assert_eq!(observations[&world_id][0].changed_at_unix_ms, 10);
 
-        let mut renamed = panes[0].clone();
+        let mut renamed = pane(None);
         renamed.window_index = 1;
         renamed.window_name = "make".into();
         renamed.cwd = "/home/wt/wt".into();
-        replace_pane_observations(&mut observations, world_id, &[renamed.clone()], 20);
+        replace_pane_observations(&mut observations, world_id, &[renamed.clone()], 20).unwrap();
         assert_eq!(observations[&world_id][0].changed_at_unix_ms, 10);
         assert_eq!(observations[&world_id][0].observed_at_unix_ms, 20);
         assert_eq!(observations[&world_id][0].render.window_index, 1);
         assert_eq!(observations[&world_id][0].render.window_name, "make");
+        assert_eq!(observations[&world_id][0].render.frame.cells[0].text, "C");
         assert_eq!(observations[&world_id][0].cwd, "/home/wt/wt");
 
-        renamed.screen_fingerprint = "b".repeat(64);
-        replace_pane_observations(&mut observations, world_id, &[renamed], 30);
+        renamed.capture = Some("D".into());
+        renamed.screen_fingerprint = crate::screen_fingerprint(b"D");
+        replace_pane_observations(&mut observations, world_id, &[renamed], 30).unwrap();
         assert_eq!(observations[&world_id][0].changed_at_unix_ms, 30);
+        assert_eq!(observations[&world_id][0].render.frame.cells[0].text, "D");
 
-        replace_pane_observations(&mut observations, world_id, &[], 40);
+        replace_pane_observations(&mut observations, world_id, &[], 40).unwrap();
         assert!(!observations.contains_key(&world_id));
+    }
+
+    #[test]
+    fn unchanged_panes_need_a_stored_frame_of_the_same_size() {
+        let world_id = Uuid::nil().into();
+        let mut observations = std::collections::BTreeMap::new();
+        let error =
+            replace_pane_observations(&mut observations, world_id, &[pane(None)], 10).unwrap_err();
+        assert_eq!(error.to_string(), "pane capture required for %1");
+
+        replace_pane_observations(&mut observations, world_id, &[pane(Some("C"))], 10).unwrap();
+        let mut resized = pane(None);
+        resized.columns = 2;
+        let error =
+            replace_pane_observations(&mut observations, world_id, &[resized], 20).unwrap_err();
+        assert_eq!(error.to_string(), "pane capture required for %1");
+        assert_eq!(observations[&world_id][0].observed_at_unix_ms, 10);
+    }
+
+    #[test]
+    fn captures_must_match_their_fingerprint() {
+        let mut observations = std::collections::BTreeMap::new();
+        let mut forged = pane(Some("C"));
+        forged.screen_fingerprint = "a".repeat(64);
+        let error = replace_pane_observations(&mut observations, Uuid::nil().into(), &[forged], 10)
+            .unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "pane %1 capture does not match its fingerprint"
+        );
     }
 
     #[test]

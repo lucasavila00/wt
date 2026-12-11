@@ -216,7 +216,6 @@ mod tests {
                 world_name: world.world_name.to_string(),
                 changed_at_unix_ms,
                 cwd: "/home/wt".into(),
-                git_branch: None,
                 render: wt_control_protocol::PaneRender {
                     window_index,
                     window_name,

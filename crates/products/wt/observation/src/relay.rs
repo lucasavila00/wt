@@ -1,18 +1,15 @@
 use anyhow::{bail, Context, Result};
 use clap::Parser;
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
-use wt_control_protocol::{
-    PaneCell, PaneColor, PaneFrame, MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS,
-};
+use wt_control_protocol::{MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS};
 use wt_observation::{
-    read_json_line, resolve_vsock_port, valid_byobu_pane_id, valid_byobu_tmux_session,
-    validate_pane_observations, write_json_line, ClientOperation, PaneObservation,
-    TransportRequest, TransportResponse, VsockStream,
+    read_json_line, resolve_vsock_port, screen_fingerprint, valid_byobu_pane_id,
+    valid_byobu_tmux_session, validate_pane_observations, write_json_line, ClientOperation,
+    PaneObservation, TransportRequest, TransportResponse, VsockStream,
 };
 
 const OBSERVER_INTERVAL: Duration = Duration::from_secs(2);
@@ -50,43 +47,35 @@ pub fn run_from(
 }
 
 fn observe_panes(gateway_unix: Option<PathBuf>, vsock_port: u32) {
-    let mut previous = BTreeMap::new();
+    let mut relay = Relay::default();
     let mut last_sent = Instant::now() - FRESHNESS_INTERVAL;
     loop {
         match read_panes() {
-            Ok(panes) => {
-                let fingerprints = panes
-                    .iter()
-                    .map(|pane| {
-                        (
-                            (pane.tmux_session.clone(), pane.pane_id.clone()),
-                            (
-                                pane.screen_fingerprint.clone(),
-                                pane.window_index,
-                                pane.window_name.clone(),
-                                pane.cwd.clone(),
-                                pane.git_branch.clone(),
-                            ),
-                        )
-                    })
-                    .collect::<BTreeMap<_, _>>();
-                let changed = fingerprints != previous;
-                if changed || last_sent.elapsed() >= FRESHNESS_INTERVAL {
-                    match send_transport(
+            Ok(captured) => {
+                let report = relay.report(captured);
+                if report.changed || last_sent.elapsed() >= FRESHNESS_INTERVAL {
+                    let outcome = send_transport(
                         gateway_unix.as_ref(),
                         vsock_port,
-                        ClientOperation::PaneObservations { panes },
-                    ) {
+                        ClientOperation::PaneObservations {
+                            panes: report.panes,
+                        },
+                    );
+                    match outcome {
                         Ok(response) if response.ok => {
-                            previous = fingerprints;
+                            relay.acknowledge(report.summary);
                             last_sent = Instant::now();
                         }
-                        Ok(response) => eprintln!(
-                            "wtg relay: pane observation transport failed: {}",
-                            response.error.unwrap_or_else(|| "unknown error".into())
-                        ),
+                        Ok(response) => {
+                            relay.forget();
+                            eprintln!(
+                                "wtg relay: pane observation transport failed: {}",
+                                response.error.unwrap_or_else(|| "unknown error".into())
+                            );
+                        }
                         Err(error) => {
-                            eprintln!("wtg relay: pane observation transport failed: {error:#}")
+                            relay.forget();
+                            eprintln!("wtg relay: pane observation transport failed: {error:#}");
                         }
                     }
                 }
@@ -94,6 +83,78 @@ fn observe_panes(gateway_unix: Option<PathBuf>, vsock_port: u32) {
             Err(error) => eprintln!("wtg relay: read panes: {error:#}"),
         }
         std::thread::sleep(jittered_observer_interval());
+    }
+}
+
+type PaneKey = (String, String);
+
+/// What the host acknowledged for one pane: the screen it holds, and the
+/// metadata that makes a report worth sending when it changes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct PaneState {
+    screen_fingerprint: String,
+    rows: u16,
+    columns: u16,
+    window_index: i64,
+    window_name: String,
+    cwd: String,
+}
+
+#[derive(Default)]
+struct Relay {
+    acknowledged: BTreeMap<PaneKey, PaneState>,
+}
+
+struct Report {
+    panes: Vec<PaneObservation>,
+    summary: BTreeMap<PaneKey, PaneState>,
+    changed: bool,
+}
+
+impl Relay {
+    /// Lists every live pane, attaching a capture only where the host does not
+    /// already hold that screen at that size.
+    fn report(&self, captured: Vec<PaneObservation>) -> Report {
+        let mut summary = BTreeMap::new();
+        let panes = captured
+            .into_iter()
+            .map(|mut pane| {
+                let key = (pane.tmux_session.clone(), pane.pane_id.clone());
+                let state = PaneState {
+                    screen_fingerprint: pane.screen_fingerprint.clone(),
+                    rows: pane.rows,
+                    columns: pane.columns,
+                    window_index: pane.window_index,
+                    window_name: pane.window_name.clone(),
+                    cwd: pane.cwd.clone(),
+                };
+                let held = self.acknowledged.get(&key).is_some_and(|acknowledged| {
+                    acknowledged.screen_fingerprint == state.screen_fingerprint
+                        && acknowledged.rows == state.rows
+                        && acknowledged.columns == state.columns
+                });
+                if held {
+                    pane.capture = None;
+                }
+                summary.insert(key, state);
+                pane
+            })
+            .collect();
+        Report {
+            panes,
+            changed: summary != self.acknowledged,
+            summary,
+        }
+    }
+
+    fn acknowledge(&mut self, summary: BTreeMap<PaneKey, PaneState>) {
+        self.acknowledged = summary;
+    }
+
+    /// After any failed report, assume the host holds nothing, so the next
+    /// report carries every capture.
+    fn forget(&mut self) {
+        self.acknowledged.clear();
     }
 }
 
@@ -129,7 +190,7 @@ fn read_panes() -> Result<Vec<PaneObservation>> {
         .split(|byte| *byte == b'\n')
         .filter(|line| !line.is_empty())
         .filter_map(parse_pane_target)
-        .map(|target| capture_pane(&target))
+        .map(capture_pane)
         .collect::<Result<Vec<_>>>()
         .and_then(|panes| {
             validate_pane_observations(&panes).map_err(anyhow::Error::msg)?;
@@ -167,7 +228,7 @@ fn parse_pane_target(line: &[u8]) -> Option<PaneTarget> {
     })
 }
 
-fn capture_pane(target: &PaneTarget) -> Result<PaneObservation> {
+fn capture_pane(target: PaneTarget) -> Result<PaneObservation> {
     let output = Command::new("/usr/bin/tmux")
         .args(CAPTURE_PANE_OPTIONS)
         .args(["-t", &target.pane_id])
@@ -180,84 +241,22 @@ fn capture_pane(target: &PaneTarget) -> Result<PaneObservation> {
             escaped(&output.stderr)
         );
     }
+    let capture = String::from_utf8_lossy(&output.stdout).into_owned();
     Ok(PaneObservation {
-        tmux_session: target.tmux_session.clone(),
-        pane_id: target.pane_id.clone(),
+        tmux_session: target.tmux_session,
+        pane_id: target.pane_id,
         window_index: target.window_index,
-        window_name: target.window_name.clone(),
-        screen_fingerprint: screen_fingerprint(&output.stdout),
-        cwd: target.cwd.clone(),
-        git_branch: git_branch(&target.cwd),
-        frame: pane_frame(&output.stdout, target.rows, target.columns),
+        window_name: target.window_name,
+        screen_fingerprint: screen_fingerprint(capture.as_bytes()),
+        cwd: target.cwd,
+        rows: target.rows,
+        columns: target.columns,
+        capture: Some(capture),
     })
-}
-
-fn git_branch(cwd: &str) -> Option<String> {
-    Path::new(cwd).join(".git").is_dir().then_some(())?;
-    let output = Command::new("/usr/bin/git")
-        .args(["-C", cwd, "branch", "--show-current"])
-        .output()
-        .ok()?;
-    let branch = std::str::from_utf8(&output.stdout).ok()?.trim();
-    (output.status.success() && valid_display_text(branch, 255)).then(|| branch.to_owned())
 }
 
 fn valid_display_text(value: &str, maximum_bytes: usize) -> bool {
     !value.is_empty() && value.len() <= maximum_bytes && !value.chars().any(char::is_control)
-}
-
-fn pane_frame(captured: &[u8], rows: u16, columns: u16) -> PaneFrame {
-    let mut parser = vt100::Parser::new(rows, columns, 0);
-    // `capture-pane -p` separates its physical screen rows with LF. A terminal
-    // interprets LF as only a row movement, so replaying the dump directly
-    // makes every row retain the previous cursor column. Reconstruct each row
-    // with CRLF instead. The final LF is a dump delimiter, not a movement past
-    // the viewport's last row.
-    let captured = captured.strip_suffix(b"\n").unwrap_or(captured);
-    for (index, row) in captured.split(|byte| *byte == b'\n').enumerate() {
-        if index > 0 {
-            parser.process(b"\r\n");
-        }
-        parser.process(row);
-    }
-    let screen = parser.screen();
-    let cells = (0..rows)
-        .flat_map(|row| {
-            (0..columns).map(move |column| {
-                let source = screen.cell(row, column).expect("screen cell in bounds");
-                PaneCell {
-                    text: if source.is_wide_continuation() || !source.has_contents() {
-                        " ".into()
-                    } else {
-                        source.contents()
-                    },
-                    foreground: pane_color(source.fgcolor()),
-                    background: pane_color(source.bgcolor()),
-                    bold: source.bold(),
-                    italic: source.italic(),
-                    underlined: source.underline(),
-                    inverse: source.inverse(),
-                }
-            })
-        })
-        .collect();
-    PaneFrame {
-        rows,
-        columns,
-        cells,
-    }
-}
-
-fn pane_color(color: vt100::Color) -> PaneColor {
-    match color {
-        vt100::Color::Default => PaneColor::Default,
-        vt100::Color::Idx(index) => PaneColor::Indexed { index },
-        vt100::Color::Rgb(red, green, blue) => PaneColor::Rgb { red, green, blue },
-    }
-}
-
-fn screen_fingerprint(captured: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(captured.trim_ascii_end()))
 }
 
 fn send_transport(
@@ -321,74 +320,69 @@ mod tests {
     }
 
     #[test]
-    fn reports_a_branch_only_for_a_directory_with_dot_git() {
-        let temp = tempfile::tempdir().unwrap();
-        assert_eq!(git_branch(temp.path().to_str().unwrap()), None);
-
-        let status = Command::new("/usr/bin/git")
-            .args(["init", "--quiet", "--initial-branch=wt/live-cwd"])
-            .arg(temp.path())
-            .status()
-            .unwrap();
-        assert!(status.success());
-
-        assert_eq!(
-            git_branch(temp.path().to_str().unwrap()),
-            Some("wt/live-cwd".into())
-        );
-    }
-
-    #[test]
     fn observer_interval_has_twenty_five_percent_jitter() {
         assert_eq!(observer_interval(0), Duration::from_millis(1500));
         assert_eq!(observer_interval(u16::MAX), Duration::from_millis(2500));
     }
 
-    #[test]
-    fn pane_fingerprint_ignores_viewport_padding() {
-        let compact = b"Codex is waiting for input\n\n";
-        let expanded = b"Codex is waiting for input\n\n\n\n\n";
-
-        assert_eq!(screen_fingerprint(compact), screen_fingerprint(expanded));
-        assert_ne!(
-            screen_fingerprint(compact),
-            screen_fingerprint(b"Codex is working\n")
-        );
+    fn captured(pane_id: &str, screen: &str) -> PaneObservation {
+        PaneObservation {
+            tmux_session: "wt-host".into(),
+            pane_id: pane_id.into(),
+            window_index: 0,
+            window_name: "shell".into(),
+            screen_fingerprint: screen_fingerprint(screen.as_bytes()),
+            cwd: "/home/wt".into(),
+            rows: 1,
+            columns: 4,
+            capture: Some(screen.into()),
+        }
     }
 
-    #[test]
-    fn pane_frame_keeps_terminal_styles_as_inert_cells() {
-        let frame = pane_frame(b"\x1b[31mR\x1b[0m\nplain\n", 2, 5);
-
-        assert_eq!(frame.cells[0].text, "R");
-        assert_eq!(frame.cells[0].foreground, PaneColor::Indexed { index: 1 });
-        assert_eq!(frame.cells[5].text, "p");
-        assert_eq!(frame.cells[5].foreground, PaneColor::Default);
-        assert_eq!(frame.validate(), Ok(()));
-    }
-
-    #[test]
-    fn pane_frame_starts_each_captured_row_at_column_zero() {
-        let frame = pane_frame(b"left\nright\n\n", 3, 5);
-
-        assert_eq!(frame_row(&frame, 0), "left ");
-        assert_eq!(frame_row(&frame, 1), "right");
-        assert_eq!(frame_row(&frame, 2), "     ");
-    }
-
-    #[test]
-    fn pane_frame_does_not_scroll_past_the_final_capture_delimiter() {
-        let frame = pane_frame(b"one\ntwo\nthree\n", 3, 5);
-
-        assert_eq!(frame_row(&frame, 0), "one  ");
-        assert_eq!(frame_row(&frame, 1), "two  ");
-        assert_eq!(frame_row(&frame, 2), "three");
-    }
-
-    fn frame_row(frame: &PaneFrame, row: u16) -> String {
-        (0..frame.columns)
-            .map(|column| frame.cell(row, column).unwrap().text.as_str())
+    fn captures(report: &Report) -> Vec<Option<&str>> {
+        report
+            .panes
+            .iter()
+            .map(|pane| pane.capture.as_deref())
             .collect()
+    }
+
+    #[test]
+    fn reports_send_captures_only_for_panes_the_host_does_not_hold() {
+        let mut relay = Relay::default();
+        let first = relay.report(vec![captured("%1", "idle"), captured("%2", "busy")]);
+        assert!(first.changed);
+        assert_eq!(captures(&first), [Some("idle"), Some("busy")]);
+        relay.acknowledge(first.summary);
+
+        let unchanged = relay.report(vec![captured("%1", "idle"), captured("%2", "busy")]);
+        assert!(!unchanged.changed);
+        assert_eq!(captures(&unchanged), [None, None]);
+
+        let busy = relay.report(vec![captured("%1", "idle"), captured("%2", "more")]);
+        assert!(busy.changed);
+        assert_eq!(captures(&busy), [None, Some("more")]);
+        relay.acknowledge(busy.summary);
+
+        let mut moved = captured("%1", "idle");
+        moved.cwd = "/tmp".into();
+        let mut resized = captured("%2", "more");
+        resized.columns = 5;
+        let metadata = relay.report(vec![moved, resized]);
+        assert!(metadata.changed);
+        assert_eq!(captures(&metadata), [None, Some("more")]);
+    }
+
+    #[test]
+    fn a_failed_report_resends_every_capture() {
+        let mut relay = Relay::default();
+        let first = relay.report(vec![captured("%1", "idle")]);
+        relay.acknowledge(first.summary);
+        relay.forget();
+
+        let retry = relay.report(vec![captured("%1", "idle")]);
+        assert!(retry.changed);
+        assert_eq!(captures(&retry), [Some("idle")]);
     }
 
     #[test]

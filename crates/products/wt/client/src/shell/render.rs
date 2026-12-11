@@ -442,7 +442,6 @@ mod tests {
                 world_name: "clever-turtle".into(),
                 changed_at_unix_ms: 10_000,
                 cwd: "/home/wt/wt".into(),
-                git_branch: Some("wt/world-card-action-log".into()),
                 render: PaneRender {
                     window_index: 1,
                     window_name: "shell".into(),
@@ -492,7 +491,6 @@ mod tests {
                 world_name: "dev".into(),
                 changed_at_unix_ms: now,
                 cwd: "/home/wt/wt".into(),
-                git_branch: Some("wt/live-pane-cwd".into()),
                 render: wt_control_protocol::PaneRender {
                     window_index: 0,
                     window_name: "shell".into(),

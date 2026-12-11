@@ -8,7 +8,6 @@ fn observation(world: &ShellWorld, created_at_unix_ms: i64) -> PaneObservation {
         tmux_session: "wt-host".into(),
         pane_id: "%1".into(),
         cwd: "/home/wt".into(),
-        git_branch: None,
         changed_at_unix_ms: now_unix_ms(),
         observed_at_unix_ms: now_unix_ms(),
         render: render(0, "shell"),
@@ -201,18 +200,14 @@ fn groups_paused_panes_before_active_panes_in_creation_order() {
 }
 
 #[test]
-fn retains_the_observed_cwd_and_git_branch() {
+fn retains_the_observed_cwd() {
     let world = ShellWorld::test("ars.dev", 1);
     let mut pane = observation(&world, 1);
     pane.cwd = "/home/wt/wt".into();
-    pane.git_branch = Some("wt/live-pane-cwd".into());
 
     let cards = validate_context("ars", vec![pane], &[world], now_unix_ms()).unwrap();
 
-    assert_eq!(
-        cards[0].location().as_deref(),
-        Some("/home/wt/wt · wt/live-pane-cwd")
-    );
+    assert_eq!(cards[0].location().as_deref(), Some("/home/wt/wt"));
 }
 
 #[test]
