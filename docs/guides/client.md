@@ -150,7 +150,7 @@ SSH. From inside a world, the `host` context sees only the panes of worlds that
 world created.
 
 `wt skill` prints a skill that teaches an agent to coordinate subagents with
-these commands, from creating a world per subagent to reading its history
+these commands, from starting a subagent in a pane to reading its history
 through its own tools. Every world has it at
 `/usr/local/share/wt/skills/wt-coordinator/SKILL.md`.
 
