@@ -61,7 +61,9 @@ Worlds inside worlds:
 Running subagents:
   wt pane new NAME --cwd repo -- opencode     Start a program in a Byobu
                                               window; prints WORLD:%ID.
-  wt pane send TARGET --enter TEXT            Type a one-line message.
+  wt pane send TARGET --enter TEXT            Type a one-line message; --show
+                                                waits for its effect and prints
+                                                the changed screen.
   wt pane wait TARGET --until RE --quiet N    Wait for it, print the screen.
   wt pane show TARGET [--json]                Its screen right now.
   wt pane kill TARGET                         Close it.
