@@ -168,10 +168,12 @@ fn list_all_inner(
             .collect::<HashMap<_, _>>();
         all.extend(worlds.into_iter().map(|world| {
             let disk_usage_bytes = disk_usage_bytes.get(&world.world_id).copied();
+            // A creator missing from the listing is the world asking: from
+            // inside a world, every listed world is one it created.
             let created_by = world
                 .owner
                 .strip_prefix("world:")
-                .map(|id| names.get(id).cloned().unwrap_or_else(|| id.to_owned()));
+                .and_then(|id| names.get(id).cloned());
             ContextWorld {
                 context: context.name.clone(),
                 world,
