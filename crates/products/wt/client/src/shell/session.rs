@@ -337,7 +337,12 @@ impl Drop for SessionSet {
 
 #[cfg(test)]
 mod tests {
+    use super::super::model::ShellModel;
+    use super::super::session_viewport;
     use super::*;
+    use crate::shell::control::PaneCard;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::layout::Rect;
     use std::time::{Duration, Instant};
 
     #[test]
@@ -381,6 +386,56 @@ mod tests {
         sessions.resize(Mode::Control, 1, 4, 20).unwrap();
         assert_eq!(sessions.screen(0).size(), (4, 20));
         assert_eq!(sessions.screen(1).size(), (4, 20));
+    }
+
+    #[test]
+    fn switching_to_control_and_live_layout_changes_leave_session_sizes_unchanged() {
+        let (sender, events) = mpsc::sync_channel(OUTPUT_QUEUE);
+        let mut sessions = SessionSet {
+            sessions: vec![
+                fake_session(0, "one", &sender),
+                fake_session(1, "two", &sender),
+            ],
+            control_dir: tempfile::tempdir().unwrap(),
+            events: Some(events),
+            sender,
+            next_token: 2,
+        };
+        wait_for(&mut sessions, 0, "ready");
+        wait_for(&mut sessions, 1, "ready");
+        let area = Rect::new(0, 0, 100, 30);
+        let mut model = ShellModel::new(vec![ShellWorld::from("one"), ShellWorld::from("two")]);
+        let resize_to_viewport = |sessions: &mut SessionSet, model: &ShellModel| {
+            let (rows, columns) = session_viewport(model, area);
+            sessions.resize(model.mode(), model.active(), rows, columns)
+        };
+
+        resize_to_viewport(&mut sessions, &model).unwrap();
+        assert_eq!(sessions.screen(0).size(), (29, 100));
+        assert_eq!(sessions.screen(1).size(), (29, 100));
+
+        model.handle_key(KeyEvent::new(KeyCode::F(5), KeyModifiers::NONE), area);
+        resize_to_viewport(&mut sessions, &model).unwrap();
+        assert_eq!(sessions.screen(0).size(), (29, 100));
+        assert_eq!(sessions.screen(1).size(), (29, 100));
+
+        model.handle_key(KeyEvent::new(KeyCode::F(5), KeyModifiers::NONE), area);
+        resize_to_viewport(&mut sessions, &model).unwrap();
+        assert_eq!(sessions.screen(0).size(), (29, 100));
+        assert_eq!(sessions.screen(1).size(), (29, 100));
+
+        model.control_mut().set_panes(
+            vec![
+                PaneCard::context_error("local"),
+                PaneCard::context_error("local"),
+                PaneCard::context_error("local"),
+            ],
+            "updated".into(),
+            area,
+        );
+        resize_to_viewport(&mut sessions, &model).unwrap();
+        assert_eq!(sessions.screen(0).size(), (29, 100));
+        assert_eq!(sessions.screen(1).size(), (29, 100));
     }
 
     #[test]

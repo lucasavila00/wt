@@ -55,9 +55,10 @@ pub(super) struct PaneFrameView<'a>(pub(super) &'a PaneFrame);
 
 impl ratatui::widgets::Widget for PaneFrameView<'_> {
     fn render(self, area: Rect, buffer: &mut Buffer) {
+        let row_offset = self.0.rows.saturating_sub(area.height);
         for row in 0..self.0.rows.min(area.height) {
             for column in 0..self.0.columns.min(area.width) {
-                let Some(source) = self.0.cell(row, column) else {
+                let Some(source) = self.0.cell(row_offset.saturating_add(row), column) else {
                     continue;
                 };
                 let Some(target) = buffer.cell_mut((area.x + column, area.y + row)) else {
@@ -90,5 +91,48 @@ fn pane_color(source: &PaneColor) -> Color {
         PaneColor::Default => Color::Reset,
         PaneColor::Indexed { index } => Color::Indexed(*index),
         PaneColor::Rgb { red, green, blue } => Color::Rgb(*red, *green, *blue),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::widgets::Widget;
+    use wt_control_protocol::PaneCell;
+
+    #[test]
+    fn pane_frame_larger_than_the_card_is_clipped_to_its_bottom_left() {
+        let frame = PaneFrame {
+            rows: 4,
+            columns: 3,
+            cells: "abcdefghijkl".chars().map(cell).collect(),
+        };
+        let mut buffer = Buffer::empty(Rect::new(0, 0, 2, 2));
+
+        PaneFrameView(&frame).render(Rect::new(0, 0, 2, 2), &mut buffer);
+
+        let lines = buffer
+            .content()
+            .chunks(2)
+            .map(|row| {
+                row.iter()
+                    .map(|cell| cell.symbol())
+                    .collect::<Vec<_>>()
+                    .join("")
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(lines, vec!["gh", "jk"]);
+    }
+
+    fn cell(text: char) -> PaneCell {
+        PaneCell {
+            text: text.to_string(),
+            foreground: PaneColor::Default,
+            background: PaneColor::Default,
+            bold: false,
+            italic: false,
+            underlined: false,
+            inverse: false,
+        }
     }
 }

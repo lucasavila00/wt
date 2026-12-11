@@ -63,11 +63,12 @@ does not change that shared selection.
 
 The Live control activity renders each preview from the exact observed
 pane frame. It does not use a world playback parser, so a different tab or a
-second pane cannot appear in the wrong card. While the Control UI is
-open, playback PTYs use the Live preview dimensions; opening a World view
-resizes only that world's existing connection to the full viewport. Opening a
-preview verifies and selects the observed pane through the existing SSH
-control master, then shows that world's shared Byobu session.
+second pane cannot appear in the wrong card. Live never resizes world
+sessions: playback PTYs use the world view size in every mode and change only
+when the shell's own terminal is resized. A frame larger than its card is
+clipped to its bottom-left. Opening a preview verifies and selects the
+observed pane through the existing SSH control master, then shows that
+world's shared Byobu session.
 
 The installer builds one minimal guest image: OS base, SSH, Byobu with a recent
 tmux backend, and WT guest helpers. Worlds that need language toolchains install
