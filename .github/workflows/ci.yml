@@ -21,6 +21,10 @@ jobs:
         with:
           components: clippy, rustfmt
 
+      - uses: taiki-e/install-action@latest
+        with:
+          tool: cargo-shear@1.14.1
+
       - name: Run checks
         run: make ci
 
