@@ -1,12 +1,14 @@
 ---
 name: wt-coordinator
-description: Coordinate coding subagents that run in WT worlds. Use when you need to start, instruct, watch, unblock or collect work from agents such as opencode running in their own WT virtual machines.
+description: Coordinate coding subagents and other programs that run in Byobu panes of WT worlds. Use when you need to start, instruct, watch, unblock or collect work from them.
 ---
 
 # Coordinating subagents with WT
 
-A world is a KVM virtual machine with its own disk. Each subagent gets its own
-world, so subagents cannot disturb each other or you. Inside a world, `wt` is
+A world is a KVM virtual machine with its own disk. Several programs can run
+in one world, each in its own Byobu window, and share its disk (use a git
+worktree per subagent when they edit the same repository). Create another
+world only when the work needs its own machine. Inside a world, `wt` is
 preinstalled with one context, `host`. There it manages only the worlds that
 world created, and deleting a world deletes the worlds it created.
 
@@ -15,10 +17,12 @@ Run `wt help` and `wt help pane` for every option.
 Your local shell expands an unquoted `~` before `wt` sees it. Give guest paths
 relative to the guest home (`--cwd repo`), or quote them inside `sh -c '...'`.
 
-## 1. Start a subagent
+The sections below are a reference, not a fixed order. `task-123` stands for
+whichever world the program runs in.
+
+## Start a subagent
 
 ```bash
-wt new task-123 --json                       # a few minutes; prints the world
 wt exec task-123 -- gh repo clone owner/repo  # give it the code it needs
 wt cp ./notes.md task-123:~/repo/notes.md     # and any input files
 wt pane new task-123 --name agent --cwd repo -- opencode
@@ -28,7 +32,7 @@ wt pane new task-123 --name agent --cwd repo -- opencode
 target from then on: window names can repeat, pane IDs do not. The person
 watching WT sees the pane live in `wt shell`.
 
-## 2. Give it the task
+## Give it the task
 
 ```bash
 wt pane wait host.task-123:%2 --quiet 5       # let the program start
@@ -37,11 +41,11 @@ wt pane send host.task-123:%2 --enter "Fix issue #123 on a branch. When you fini
 
 Send each message as one line: a newline is typed as a key press and may
 submit early. For long instructions, `wt cp` a file into the world and tell
-the agent to read it. Always tell a subagent where to write its results and
-status. The screen shows only what is visible right now; files and the
+the agent to read it. Tell a subagent where to write its results and
+status, because the screen shows only what is visible right now; files and the
 agent's own session history are the record.
 
-## 3. Send a message and read the reply
+## Send a message and read the reply
 
 1. Send it:
    `wt pane send TARGET --enter "your message"`.
@@ -54,12 +58,13 @@ agent's own session history are the record.
 4. Read the reply: `wt pane show TARGET`. Only the visible screen is there;
    anything that scrolled off is in the program's history on disk.
 
-## 4. Check on it
+## Check on it
 
 - `wt pane show TARGET` prints what it is doing now; `--json` adds a
   `fingerprint` that changes whenever the screen does.
 - `wt exec task-123 -- cat status.md` reads what it reported.
-- History comes from the agent's own tools, through `wt exec`. For opencode:
+- History comes from the agent's own CLI, through `wt exec`. For example,
+  opencode:
 
   ```bash
   wt exec task-123 --cwd repo -- sh -c '~/.opencode/bin/opencode session list'
@@ -70,7 +75,7 @@ agent's own session history are the record.
 - `wt exec task-123 --cwd repo -- git log --oneline -5` and `gh pr view`
   show what it actually changed.
 
-## 5. Steer it
+## Steer it
 
 - Answer a question or redirect: `wt pane send TARGET --enter "Use the
   existing helper in src/util.rs instead."`
@@ -78,20 +83,18 @@ agent's own session history are the record.
   `--key C-c` to stop a running command.
 - Long text from a file or pipe: `wt pane send TARGET - < message.txt`.
 
-## 6. Collect and clean up
+## Collect and clean up
 
 ```bash
 wt cp task-123:~/repo/report.md ./reports/task-123.md
 wt pane kill host.task-123:%2
-wt rm task-123
 ```
 
-`wt rm` deletes the world, its disk and every world it created. Collect
-everything you need first.
+When the work had a world of its own, `wt rm task-123` deletes it, its disk
+and every world it created, so collect everything you need first.
 
 ## Rules
 
-- One subagent per world. Worlds are cheap; shared state between agents is not.
 - Never paste secrets into a pane. Copy credential files with `wt cp` only when
   the task needs them.
 - Check the result yourself (tests, diff, CI) before you report it as done.

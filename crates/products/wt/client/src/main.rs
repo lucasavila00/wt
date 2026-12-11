@@ -49,9 +49,9 @@ Scripting:
 Worlds inside worlds:
   `wt` is preinstalled in every world with one context, `host`. There it
   creates, lists, runs commands in and deletes only the worlds this world
-  created; deleting a world also deletes every world it created. Hand a
-  sub-agent its own world with `wt new NAME --json`, then drive it with
-  `wt exec` and `wt cp`.
+  created; deleting a world also deletes every world it created. Create one
+  when work needs its own machine; otherwise run programs side by side in
+  this world's Byobu windows.
 
 Running subagents:
   wt pane new NAME --cwd repo -- opencode     Start a program in a Byobu
