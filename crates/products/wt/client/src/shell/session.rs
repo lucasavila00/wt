@@ -278,6 +278,53 @@ impl Drop for SessionSet {
 }
 
 #[cfg(test)]
+static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(test)]
+pub(super) fn lock_home() -> std::sync::MutexGuard<'static, ()> {
+    HOME_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Holds `HOME_LOCK` with `HOME` set to `home` and restores the previous
+/// `HOME` on drop, before the lock is released. Declare it after the
+/// tempdir passed to `set` so the previous `HOME` is back in place before
+/// that directory is deleted: portable-pty spawns use the `HOME` snapshot
+/// in their `CommandBuilder` as the working directory, so a leaked `HOME`
+/// pointing at a deleted tempdir fails unrelated PTY spawns with ENOENT.
+/// Tests that spawn a PTY must hold `lock_home` from constructing their
+/// `CommandBuilder` until the spawn returns, for the same reason.
+#[cfg(test)]
+pub(super) struct HomeGuard {
+    previous: Option<std::ffi::OsString>,
+    _lock: std::sync::MutexGuard<'static, ()>,
+}
+
+#[cfg(test)]
+impl HomeGuard {
+    pub(super) fn set(home: &std::path::Path) -> Self {
+        let lock = lock_home();
+        let previous = std::env::var_os("HOME");
+        std::env::set_var("HOME", home);
+        Self {
+            previous,
+            _lock: lock,
+        }
+    }
+}
+
+#[cfg(test)]
+impl Drop for HomeGuard {
+    fn drop(&mut self) {
+        match &self.previous {
+            Some(previous) => std::env::set_var("HOME", previous),
+            None => std::env::remove_var("HOME"),
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::super::model::ShellModel;
     use super::super::session_viewport;
@@ -454,6 +501,7 @@ mod tests {
     }
 
     fn fake_session(token: u64, name: &str, sender: &SyncSender<SessionEvent>) -> WorldSession {
+        let _home_lock = lock_home();
         let mut command = CommandBuilder::new("/bin/sh");
         command.args(["-c", r"stty -echo; printf '\033[2J\033[Hready'; cat"]);
         WorldSession::start(
@@ -521,6 +569,7 @@ mod tests {
 
     #[test]
     fn ensure_session_starts_a_world_that_gained_an_alias() {
+        let _home_lock = lock_home();
         let (sender, events) = mpsc::sync_channel(OUTPUT_QUEUE);
         let mut sessions = make_session_set(Vec::new(), events, sender);
         let mut world = ShellWorld::test("local.alpha", 1);
@@ -555,6 +604,7 @@ mod tests {
 
     #[test]
     fn child_exit_is_reported() {
+        let _home_lock = lock_home();
         let (sender, events) = mpsc::sync_channel(OUTPUT_QUEUE);
         let world = ShellWorld::from("one");
         let identity = world.identity.clone();

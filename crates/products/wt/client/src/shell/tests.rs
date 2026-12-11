@@ -1,5 +1,6 @@
 use super::control::PaneCard;
 use super::refresh::WorldSnapshot;
+use super::session::HomeGuard;
 use super::*;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use std::sync::mpsc;
@@ -60,7 +61,7 @@ fn mouse(column: u16, row: u16) -> MouseEvent {
 #[test]
 fn failed_generation_sync_leaves_model_and_sessions_unchanged() {
     let temp = tempfile::tempdir().unwrap();
-    std::env::set_var("HOME", temp.path());
+    let _home = HomeGuard::set(temp.path());
     let config = wt_client::config::ClientConfig {
         contexts: vec![wt_client::config::Context {
             name: "local".into(),
