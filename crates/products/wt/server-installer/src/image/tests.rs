@@ -23,7 +23,7 @@ fn sha_validation_detects_drift() {
 fn image_manifest_records_structured_package_versions() {
     let manifest = ImageManifest {
         commit: wt_control_protocol::GIT_COMMIT_SHA.to_owned(),
-        guest_identity: wt_guest::GUEST_IDENTITY,
+        guest_identity: wt_guest::GuestIdentity { uid: 990, gid: 990 },
         golden_sha256: "golden".to_owned(),
         packages: [("tmux".to_owned(), "3.4-1".to_owned())].into(),
     };
@@ -35,8 +35,8 @@ fn image_manifest_records_structured_package_versions() {
     {
       "commit": "[git-commit]",
       "guest_identity": {
-        "uid": 1001,
-        "gid": 1001
+        "uid": 990,
+        "gid": 990
       },
       "golden_sha256": "golden",
       "packages": {
@@ -69,11 +69,17 @@ fn image_publication_rejects_a_mismatched_guest_identity() {
         packages: Default::default(),
     };
 
-    let error = stage_publication(&UnusedRunner, &prepared, &destination, &manifest)
-        .err()
-        .unwrap();
+    let error = stage_publication(
+        &UnusedRunner,
+        &prepared,
+        &destination,
+        &manifest,
+        wt_guest::GuestIdentity { uid: 990, gid: 990 },
+    )
+    .err()
+    .unwrap();
 
-    insta::assert_snapshot!(error.to_string(), @"guest image guest identity mismatch: expected UID/GID 1001:1001, got 1000:1000");
+    insta::assert_snapshot!(error.to_string(), @"guest image guest identity mismatch: expected UID/GID 990:990, got 1000:1000");
     assert!(!prepared.with_extension("manifest.json").exists());
 }
 

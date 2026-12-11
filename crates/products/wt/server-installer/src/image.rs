@@ -213,6 +213,7 @@ fn build_image(
 }
 
 fn build_image_inner<R: Runner>(context: &BuildContext<'_, R>, build_dir: &Path) -> Result<()> {
+    let identity = wt_guest::wt_identity().map_err(anyhow::Error::msg)?;
     let runner = context.runner;
     let input = context.input;
     let server = context.server;
@@ -324,12 +325,18 @@ fn build_image_inner<R: Runner>(context: &BuildContext<'_, R>, build_dir: &Path)
     )?;
     let manifest = ImageManifest {
         commit: wt_control_protocol::GIT_COMMIT_SHA.to_owned(),
-        guest_identity: wt_guest::GUEST_IDENTITY,
+        guest_identity: identity,
         golden_sha256: timed("hash compacted guest image", || sha_file(&paths.prepared))?,
         packages,
     };
     let publication = timed("stage guest image publication", || {
-        stage_publication(runner, &paths.prepared, &server.image.path, &manifest)
+        stage_publication(
+            runner,
+            &paths.prepared,
+            &server.image.path,
+            &manifest,
+            identity,
+        )
     })?;
     if let Err(primary) = timed("probe guest image boot and shared identity", || {
         probe::verify_publication(input, server, publication.image_path())
@@ -359,7 +366,9 @@ pub(crate) fn verify_installed_image(image_path: &Path, manifest_path: &Path) ->
             .with_context(|| format!("read image manifest {}", manifest_path.display()))?,
     )
     .with_context(|| format!("parse image manifest {}", manifest_path.display()))?;
-    wt_guest::validate_guest_identity(manifest.guest_identity).map_err(anyhow::Error::msg)?;
+    let identity = wt_guest::wt_identity().map_err(anyhow::Error::msg)?;
+    wt_guest::validate_guest_identity(identity, manifest.guest_identity)
+        .map_err(anyhow::Error::msg)?;
     require_current_commit(&manifest.commit)?;
     recipe
         .validate_package_versions(&manifest.packages)

@@ -8,19 +8,9 @@ use std::time::{Duration, Instant};
 use wt_control_protocol::SshAccess;
 use wt_libvirt_kvm::{CaptureRequest, GuestTransport, RunRequest, WorkerError};
 
-pub const WT_IDENTITY: WtIdentity = WtIdentity {
-    user: "wt",
-    group: "wt",
-    uid: 1001,
-    gid: 1001,
-    home: "/home/wt",
-};
-pub const GUEST_USER: &str = WT_IDENTITY.user;
-pub const GUEST_GROUP: &str = WT_IDENTITY.group;
-pub const GUEST_HOME: &str = WT_IDENTITY.home;
-pub const GUEST_UID: u32 = WT_IDENTITY.uid;
-pub const GUEST_GID: u32 = WT_IDENTITY.gid;
-pub const GUEST_IDENTITY: GuestIdentity = WT_IDENTITY.numeric();
+pub const GUEST_USER: &str = "wt";
+pub const GUEST_GROUP: &str = "wt";
+pub const GUEST_HOME: &str = "/home/wt";
 pub const GUEST_SSH_PORT: u16 = 22;
 pub const ACCESS_HELPER: &str = "/usr/local/libexec/wt-guest-access";
 pub const GIT_AUTHOR_HELPER: &str = "/usr/local/libexec/wt-guest-git-author";
@@ -30,24 +20,6 @@ pub const MOUNT_SHARED_FILES_HELPER: &str = "/usr/local/libexec/wt-guest-mount-s
 const OBSERVATION_RELAY_STAGE: &str = "/tmp/wt-guest-observation-relay-";
 const GIT_AUTHOR_STAGE: &str = "/tmp/wt-guest-git-author-";
 const CAPTURE_LIMIT: usize = 1024 * 1024;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct WtIdentity {
-    pub user: &'static str,
-    pub group: &'static str,
-    pub uid: u32,
-    pub gid: u32,
-    pub home: &'static str,
-}
-
-impl WtIdentity {
-    pub const fn numeric(self) -> GuestIdentity {
-        GuestIdentity {
-            uid: self.uid,
-            gid: self.gid,
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -61,17 +33,40 @@ struct PinnedImageManifest {
     guest_identity: GuestIdentity,
 }
 
-pub fn validate_guest_identity(actual: GuestIdentity) -> Result<(), WorkerError> {
-    if actual == GUEST_IDENTITY {
+/// The numeric WT identity: the host `wt` account's UID and primary GID.
+/// Guest images are built with the same numbers so virtiofs ownership matches
+/// on both sides; no number is fixed in advance.
+pub fn wt_identity() -> Result<GuestIdentity, WorkerError> {
+    let user = nix::unistd::User::from_name(GUEST_USER)
+        .map_err(|error| WorkerError::new(format!("look up WT account {GUEST_USER}: {error}")))?
+        .ok_or_else(|| {
+            WorkerError::new(format!(
+                "WT account {GUEST_USER} does not exist; run scripts/bootstrap-server-user"
+            ))
+        })?;
+    Ok(GuestIdentity {
+        uid: user.uid.as_raw(),
+        gid: user.gid.as_raw(),
+    })
+}
+
+pub fn validate_guest_identity(
+    expected: GuestIdentity,
+    actual: GuestIdentity,
+) -> Result<(), WorkerError> {
+    if actual == expected {
         return Ok(());
     }
     Err(WorkerError::new(format!(
         "guest image guest identity mismatch: expected UID/GID {}:{}, got {}:{}",
-        GUEST_IDENTITY.uid, GUEST_IDENTITY.gid, actual.uid, actual.gid
+        expected.uid, expected.gid, actual.uid, actual.gid
     )))
 }
 
-pub fn verify_pinned_image_identity(image: &Path) -> Result<(), WorkerError> {
+pub fn verify_pinned_image_identity(
+    image: &Path,
+    expected: GuestIdentity,
+) -> Result<(), WorkerError> {
     let manifest = image_manifest_path(image);
     let bytes = fs::read(&manifest).map_err(|error| {
         WorkerError::new(format!(
@@ -85,7 +80,7 @@ pub fn verify_pinned_image_identity(image: &Path) -> Result<(), WorkerError> {
             manifest.display()
         ))
     })?;
-    validate_guest_identity(manifest.guest_identity)
+    validate_guest_identity(expected, manifest.guest_identity)
 }
 
 pub(crate) fn image_manifest_path(image: &Path) -> PathBuf {
@@ -144,6 +139,8 @@ impl ObservationConfig {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HostConfig {
     pub observation: ObservationConfig,
+    /// Numeric WT identity every pinned image must have been built with.
+    pub identity: GuestIdentity,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -447,7 +444,7 @@ mod tests {
         let output = Command::new("/bin/sh")
             .arg("-c")
             .arg(
-                ". \"$1\"; printf '%s:%s:%s:%s:%s\\n' \"$WT_IDENTITY_USER\" \"$WT_IDENTITY_GROUP\" \"$WT_IDENTITY_UID\" \"$WT_IDENTITY_GID\" \"$WT_IDENTITY_HOME\"",
+                ". \"$1\"; printf '%s:%s:%s\\n' \"$WT_IDENTITY_USER\" \"$WT_IDENTITY_GROUP\" \"$WT_IDENTITY_HOME\"",
             )
             .arg("wt-identity-parity")
             .arg(contract)
@@ -456,14 +453,7 @@ mod tests {
         assert!(output.status.success());
         assert_eq!(
             String::from_utf8(output.stdout).unwrap(),
-            format!(
-                "{}:{}:{}:{}:{}\n",
-                WT_IDENTITY.user,
-                WT_IDENTITY.group,
-                WT_IDENTITY.uid,
-                WT_IDENTITY.gid,
-                WT_IDENTITY.home
-            )
+            format!("{GUEST_USER}:{GUEST_GROUP}:{GUEST_HOME}\n")
         );
     }
 

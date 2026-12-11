@@ -50,8 +50,10 @@ fn run_api(config_path: &Path, capacity_path: &Path) -> Result<()> {
         .limits;
     let server = ServerConfig::load_runtime_from(config_path).map_err(anyhow::Error::msg)?;
     let test_server = server.test_server;
-    let provider = LibvirtProvider::new(server.machine_config()).map_err(anyhow::Error::msg)?;
-    let host_config = server.host_config();
+    let identity = wt_server::server_identity().map_err(anyhow::Error::msg)?;
+    let provider =
+        LibvirtProvider::new(server.machine_config(identity)).map_err(anyhow::Error::msg)?;
+    let host_config = server.host_config(identity);
     let worker = wt_guest::host::Worker::new(
         provider,
         Duration::from_secs(server.guest.readiness_timeout_seconds),

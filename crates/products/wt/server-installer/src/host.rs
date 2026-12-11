@@ -196,7 +196,7 @@ mod tests {
     #[test]
     fn bootstrap_validates_managed_paths_before_creating_the_account() {
         let bootstrap = include_str!("../../../../../scripts/bootstrap-server-user");
-        let first_account_mutation = bootstrap.find("groupadd --gid").unwrap();
+        let first_account_mutation = bootstrap.find("useradd --").unwrap();
         for precondition in [
             "WT SSH path must be a regular directory",
             "authorized keys conflict",

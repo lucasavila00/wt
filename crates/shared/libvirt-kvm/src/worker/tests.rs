@@ -148,9 +148,9 @@ fn worlds_acl() -> BTreeSet<String> {
 fn worlds_directory_keeps_the_host_kvm_boundary() {
     validate_worlds_dir_details(
         Path::new("/var/lib/libvirt/images/wt"),
-        1001,
+        990,
         36,
-        1001,
+        990,
         36,
         0o2770,
         &worlds_acl(),
@@ -159,24 +159,24 @@ fn worlds_directory_keeps_the_host_kvm_boundary() {
 
     let error = validate_worlds_dir_details(
         Path::new("/var/lib/libvirt/images/wt"),
-        1001,
+        990,
         36,
-        1001,
-        1001,
+        990,
+        990,
         0o2770,
         &worlds_acl(),
     )
     .unwrap_err();
-    insta::assert_snapshot!(error.to_string(), @"worlds directory identity mismatch at /var/lib/libvirt/images/wt: expected uid=1001 gid=36 (kvm) mode=2770; actual uid=1001 gid=1001 mode=2770");
+    insta::assert_snapshot!(error.to_string(), @"worlds directory identity mismatch at /var/lib/libvirt/images/wt: expected uid=990 gid=36 (kvm) mode=2770; actual uid=990 gid=990 mode=2770");
 }
 
 #[test]
 fn worlds_directory_requires_qemu_traverse_access() {
     let error = validate_worlds_dir_details(
         Path::new("/var/lib/libvirt/images/wt"),
-        1001,
+        990,
         36,
-        1001,
+        990,
         36,
         0o2770,
         &BTreeSet::from([
@@ -193,10 +193,10 @@ fn worlds_directory_requires_qemu_traverse_access() {
 fn disk_node_directory_keeps_the_host_kvm_boundary() {
     validate_worlds_storage_dir_details(
         Path::new("/var/lib/libvirt/images/wt/disks"),
-        1001,
+        990,
         36,
         true,
-        1001,
+        990,
         36,
         0o2770,
     )
@@ -204,13 +204,13 @@ fn disk_node_directory_keeps_the_host_kvm_boundary() {
 
     let error = validate_worlds_storage_dir_details(
         Path::new("/var/lib/libvirt/images/wt/disks"),
-        1001,
+        990,
         36,
         true,
-        1001,
-        1001,
+        990,
+        990,
         0o2770,
     )
     .unwrap_err();
-    insta::assert_snapshot!(error.to_string(), @"disk node directory identity mismatch at /var/lib/libvirt/images/wt/disks: expected non-symlink directory uid=1001 gid=36 (kvm) mode=2770; actual type=directory uid=1001 gid=1001 mode=2770");
+    insta::assert_snapshot!(error.to_string(), @"disk node directory identity mismatch at /var/lib/libvirt/images/wt/disks: expected non-symlink directory uid=990 gid=36 (kvm) mode=2770; actual type=directory uid=990 gid=990 mode=2770");
 }

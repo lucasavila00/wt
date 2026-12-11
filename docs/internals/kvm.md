@@ -22,7 +22,7 @@ creates a qcow2 overlay backed by the server's pinned image generation. Image
 replacement affects only new worlds; old generations remain available to
 existing world overlays.
 
-The image owns `wt:wt` at UID/GID `1001:1001`, `/home/wt`, the shared Byobu
+The image owns `wt:wt` at the host `wt` account's UID/GID, `/home/wt`, the shared Byobu
 workspace profile, and the static `wtg` guest runtime. Provisioning validates
 that foundation and applies only world-specific SSH and optional Git author
 state.

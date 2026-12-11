@@ -153,22 +153,23 @@ impl ServerConfig {
         Ok(())
     }
 
-    pub fn machine_config(&self) -> MachineConfig {
+    pub fn machine_config(&self, identity: wt_guest::GuestIdentity) -> MachineConfig {
         MachineConfig {
             image: self.image.path.clone(),
             worlds_dir: self.libvirt.worlds_dir.clone(),
-            worlds_owner_uid: wt_guest::WT_IDENTITY.uid,
+            worlds_owner_uid: identity.uid,
             network: self.libvirt.network.clone(),
             boot_timeout: Duration::from_secs(self.guest.boot_timeout_seconds),
             shared_mounts: Some(self.shared_mounts()),
         }
     }
 
-    pub fn host_config(&self) -> wt_guest::HostConfig {
+    pub fn host_config(&self, identity: wt_guest::GuestIdentity) -> wt_guest::HostConfig {
         wt_guest::HostConfig {
             observation: wt_guest::ObservationConfig {
                 vsock_port: self.observation.vsock_port,
             },
+            identity,
         }
     }
 
@@ -214,7 +215,7 @@ binary_dir = "/usr/local/bin"
     fn parse(value: &str) -> Result<(ServerConfig, MachineConfig), String> {
         let config: ServerConfig = toml::from_str(value).map_err(|error| error.to_string())?;
         config.validate()?;
-        let machine = config.machine_config();
+        let machine = config.machine_config(wt_guest::GuestIdentity { uid: 990, gid: 990 });
         Ok((config, machine))
     }
 

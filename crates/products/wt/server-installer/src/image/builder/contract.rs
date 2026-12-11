@@ -1,7 +1,11 @@
 use super::*;
 use crate::server::binaries;
 
-pub(in crate::image) fn verify_guest_contract(runner: &impl Runner, disk: &Path) -> Result<()> {
+pub(in crate::image) fn verify_guest_contract(
+    runner: &impl Runner,
+    disk: &Path,
+    identity: wt_guest::GuestIdentity,
+) -> Result<()> {
     let contract = runner.text(
         cmd!(
             "sudo",
@@ -16,8 +20,8 @@ pub(in crate::image) fn verify_guest_contract(runner: &impl Runner, disk: &Path)
         "WT_USER='{}'\nWT_GROUP='{}'\nWT_UID='{}'\nWT_GID='{}'\nWT_HOME='{}'\n",
         wt_guest::GUEST_USER,
         wt_guest::GUEST_GROUP,
-        wt_guest::GUEST_UID,
-        wt_guest::GUEST_GID,
+        identity.uid,
+        identity.gid,
         wt_guest::GUEST_HOME,
     );
     if contract != expected_contract {
@@ -66,8 +70,8 @@ pub(in crate::image) fn verify_guest_contract(runner: &impl Runner, disk: &Path)
     let expected_user = format!(
         "{}:x:{}:{}:",
         wt_guest::GUEST_USER,
-        wt_guest::GUEST_UID,
-        wt_guest::GUEST_GID
+        identity.uid,
+        identity.gid
     );
     let expected_home = format!(":{}:", wt_guest::GUEST_HOME);
     if !passwd
@@ -80,13 +84,17 @@ pub(in crate::image) fn verify_guest_contract(runner: &impl Runner, disk: &Path)
         cmd!("sudo", "virt-cat", "-a", disk, "/etc/group"),
         "inspect finalized guest groups",
     )?;
-    let expected_group = format!("{}:x:{}:", wt_guest::GUEST_GROUP, wt_guest::GUEST_GID);
+    let expected_group = format!("{}:x:{}:", wt_guest::GUEST_GROUP, identity.gid);
     if !group.lines().any(|line| line == expected_group) {
         bail!("finalized image does not contain the required guest group");
     }
 
-    let byobu = runner.output(cmd!("sudo", "virt-ls", "-a", disk, "/usr/bin/byobu-tmux"))?;
-    if !byobu.status.success() {
+    // virt-ls lists directories only, so look for the entry in /usr/bin.
+    let usr_bin = runner.text(
+        cmd!("sudo", "virt-ls", "-a", disk, "/usr/bin"),
+        "inspect finalized guest /usr/bin",
+    )?;
+    if !usr_bin.lines().any(|name| name == "byobu-tmux") {
         bail!("finalized image does not contain /usr/bin/byobu-tmux");
     }
     let color = runner.output(cmd!(
@@ -121,8 +129,8 @@ pub(in crate::image) fn verify_guest_contract(runner: &impl Runner, disk: &Path)
     if fields.len() < 6
         || fields[0] != "-"
         || fields[1] != "0644"
-        || fields[3] != wt_guest::GUEST_UID.to_string()
-        || fields[4] != wt_guest::GUEST_GID.to_string()
+        || fields[3] != identity.uid.to_string()
+        || fields[4] != identity.gid.to_string()
     {
         bail!("finalized guest Byobu color must be owned by the guest user with mode 0644");
     }

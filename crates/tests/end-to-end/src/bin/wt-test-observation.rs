@@ -21,7 +21,9 @@ fn run() -> Result<()> {
         .context("expected temporary directory argument")?;
     let config =
         ServerConfig::load_runtime_from(&temp.join("server.toml")).map_err(anyhow::Error::msg)?;
-    let provider = LibvirtProvider::new(config.machine_config()).map_err(anyhow::Error::msg)?;
+    let identity = wt_server::server_identity().map_err(anyhow::Error::msg)?;
+    let provider =
+        LibvirtProvider::new(config.machine_config(identity)).map_err(anyhow::Error::msg)?;
     let gateway = Gateway::open();
     serve_control(gateway.clone(), &temp.join("gateway-control.sock"))?;
     wt_observation::start_vsock(gateway, config.observation.vsock_port, move |cid| {

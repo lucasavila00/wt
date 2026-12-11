@@ -84,10 +84,11 @@ fn run_server() -> Result<()> {
         .map_err(anyhow::Error::msg)?
         .limits;
     let test_server = server_config.test_server;
+    let identity = wt_server::server_identity().map_err(anyhow::Error::msg)?;
     let provider =
-        LibvirtProvider::new(server_config.machine_config()).map_err(anyhow::Error::msg)?;
+        LibvirtProvider::new(server_config.machine_config(identity)).map_err(anyhow::Error::msg)?;
     let world_resolver = provider.clone();
-    let host_config = server_config.host_config();
+    let host_config = server_config.host_config(identity);
     let guest_worker = wt_guest::host::Worker::new(
         provider,
         Duration::from_secs(server_config.guest.readiness_timeout_seconds),
