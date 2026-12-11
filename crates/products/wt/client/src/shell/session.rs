@@ -469,7 +469,7 @@ mod tests {
     }
 
     #[test]
-    fn reconciliation_adds_removes_and_updates_sessions() {
+    fn reconciliation_removes_and_updates_sessions() {
         let (sender, events) = mpsc::sync_channel(OUTPUT_QUEUE);
         let mut sessions = make_session_set(
             vec![
@@ -486,7 +486,8 @@ mod tests {
             .unwrap()
             .world
             .clone();
-        let replacement = ShellWorld::from("one");
+        let mut replacement = ShellWorld::from("one");
+        replacement.source.world.ssh = None;
         let replacement_identity = replacement.identity.clone();
 
         sessions
@@ -495,7 +496,7 @@ mod tests {
 
         assert!(!sessions.sessions.contains_key(&old_one));
         assert_eq!(sessions.sessions.get(&two.identity).unwrap().world, two);
-        assert!(sessions.sessions.contains_key(&replacement_identity));
+        assert!(!sessions.sessions.contains_key(&replacement_identity));
     }
 
     #[test]
