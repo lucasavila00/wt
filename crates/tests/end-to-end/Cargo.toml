@@ -14,7 +14,6 @@ wt-server = { workspace = true }
 wt-workload-registry = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
-uuid = { workspace = true }
 
 [[bin]]
 name = "wt-test-server"
@@ -27,8 +26,8 @@ path = "src/bin/wt-test-observation.rs"
 [dev-dependencies]
 wt-client = { workspace = true }
 insta = { workspace = true }
-serde = { workspace = true }
 tempfile = { workspace = true }
 toml = { workspace = true }
 portable-pty = { workspace = true }
 vt100 = { workspace = true }
+uuid = { workspace = true }

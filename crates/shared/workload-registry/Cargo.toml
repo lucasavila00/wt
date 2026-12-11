@@ -16,7 +16,13 @@ libsqlite3-sys = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 toml = { workspace = true }
-uuid = { workspace = true }
+
+# Never named in code: declaring it enables libsqlite3-sys/bundled (from the
+# workspace dependency) so diesel links the bundled SQLite amalgamation
+# instead of a system libsqlite3. Diesel exposes no feature that forwards
+# `bundled`, so this direct dependency is the only way to turn it on.
+[package.metadata.cargo-shear]
+ignored = ["libsqlite3-sys"]
 
 [dev-dependencies]
 tempfile = "3.27.0"
