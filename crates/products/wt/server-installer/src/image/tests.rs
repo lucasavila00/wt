@@ -107,6 +107,11 @@ fn guest_image_owns_static_guest_binaries() {
 }
 
 #[test]
+fn guest_coordinator_skill_teaches_the_subagent_loop() {
+    insta::assert_snapshot!(std::str::from_utf8(GUEST_COORDINATOR_SKILL).unwrap());
+}
+
+#[test]
 fn guest_xdg_open_copies_the_target_to_the_workstation_clipboard() {
     insta::assert_snapshot!(std::str::from_utf8(GUEST_XDG_OPEN).unwrap());
 }

@@ -20,6 +20,8 @@ Commands:
   shell        Open the persistent world terminal workspace
   sync         Update managed OpenSSH inventory
   diagnostics  Show client and configured server build identities
+  pane         Start, watch, steer, wait for and stop programs in world panes
+  skill        Print the skill that teaches an agent to coordinate subagents with wt
   help         Print this message or the help of the given subcommand(s)
 
 Options:
@@ -52,5 +54,15 @@ Worlds inside worlds:
   created; deleting a world also deletes every world it created. Hand a
   sub-agent its own world with `wt new NAME --json`, then drive it with
   `wt exec` and `wt cp`.
+
+Running subagents:
+  wt pane new NAME --cwd repo -- opencode     Start a program in a Byobu
+                                              window; prints WORLD:%ID.
+  wt pane send TARGET --enter TEXT            Type a one-line message.
+  wt pane wait TARGET --until RE --quiet N    Wait for it, print the screen.
+  wt pane show TARGET [--json]                Its screen right now.
+  wt pane kill TARGET                         Close it.
+  Read history with the agent's own tools over `wt exec`. `wt skill` prints
+  the full guide to coordinating subagents.
 
 Run `wt help COMMAND` for each command's options.
