@@ -21,6 +21,32 @@ wt_require_account() {
     fi
 }
 
+# Host setup runs as root, started by an administrator with sudo; the wt
+# account has no sudo rights of its own.
+wt_require_root() {
+    wt_require_account || return 1
+    if test "$(id -u)" != 0; then
+        echo "run as root: sudo from an administrator account" >&2
+        return 1
+    fi
+}
+
+# Runs a command as wt in the current directory, with wt's rustup toolchain
+# on PATH.
+wt_run_as_wt() {
+    runuser -u "$WT_IDENTITY_USER" -- env HOME="$WT_IDENTITY_HOME" \
+        PATH="$WT_IDENTITY_HOME/.cargo/bin:/usr/local/bin:/usr/bin:/bin" "$@"
+}
+
+# The source checkout belongs to wt, which builds it; root only runs the result.
+wt_require_checkout() {
+    wt_checkout_owner=$(stat -c %U "$1")
+    if test "$wt_checkout_owner" != "$WT_IDENTITY_USER"; then
+        echo "the WT source checkout must belong to $WT_IDENTITY_USER: $1 belongs to $wt_checkout_owner" >&2
+        return 1
+    fi
+}
+
 wt_require_effective_identity() {
     wt_require_account || return 1
     wt_actual_user=$(id -un)

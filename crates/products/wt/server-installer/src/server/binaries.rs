@@ -1,4 +1,4 @@
-use crate::support::{cmd, sudo_install, sudo_move, Runner};
+use crate::support::{as_wt, cmd, install_file, move_file, Runner};
 use anyhow::{bail, Result};
 use std::path::{Path, PathBuf};
 use wt_server::ServerConfig;
@@ -6,7 +6,7 @@ use wt_server::ServerConfig;
 const MUSL_TARGET: &str = "x86_64-unknown-linux-musl";
 pub(super) fn build(runner: &impl Runner) -> Result<()> {
     runner.run(
-        cmd!(
+        as_wt(cmd!(
             "cargo",
             "build",
             "--quiet",
@@ -15,7 +15,7 @@ pub(super) fn build(runner: &impl Runner) -> Result<()> {
             "wt-server-installer",
             "--bin",
             "wts",
-        ),
+        )),
         "build wts",
     )?;
     build_static(runner)
@@ -23,7 +23,7 @@ pub(super) fn build(runner: &impl Runner) -> Result<()> {
 
 pub(super) fn build_static(runner: &impl Runner) -> Result<()> {
     runner.run(
-        cmd!(
+        as_wt(cmd!(
             "cargo",
             "build",
             "--quiet",
@@ -37,7 +37,7 @@ pub(super) fn build_static(runner: &impl Runner) -> Result<()> {
             "guest",
             "--bin",
             "wtg",
-        ),
+        )),
         "build static wtg",
     )?;
     validate_static_binary(runner, &guest_binary("wtg"), "wtg")?;
@@ -51,8 +51,8 @@ pub(super) fn install(runner: &impl Runner, config: &ServerConfig) -> Result<()>
     if temporary.exists() {
         bail!("stale binary install file exists: {}", temporary.display());
     }
-    sudo_install(runner, &source, &temporary, 0o755)?;
-    sudo_move(runner, &temporary, &destination)?;
+    install_file(runner, &source, &temporary, 0o755)?;
+    move_file(runner, &temporary, &destination)?;
     Ok(())
 }
 

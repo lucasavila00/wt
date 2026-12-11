@@ -7,13 +7,7 @@ pub(in crate::image) fn verify_guest_contract(
     identity: wt_guest::GuestIdentity,
 ) -> Result<()> {
     let contract = runner.text(
-        cmd!(
-            "sudo",
-            "virt-cat",
-            "-a",
-            disk,
-            "/usr/local/share/wt-guest-contract"
-        ),
+        cmd!("virt-cat", "-a", disk, "/usr/local/share/wt-guest-contract"),
         "inspect finalized guest contract",
     )?;
     let expected_contract = format!(
@@ -30,7 +24,6 @@ pub(in crate::image) fn verify_guest_contract(
 
     let binary_listing = runner.text(
         cmd!(
-            "sudo",
             "virt-ls",
             "--long",
             "--recursive",
@@ -52,7 +45,7 @@ pub(in crate::image) fn verify_guest_contract(
         {
             bail!("finalized image guest binary must be root:root 0755: {guest_path}");
         }
-        let output = runner.output(cmd!("sudo", "virt-cat", "-a", disk, &guest_path))?;
+        let output = runner.output(cmd!("virt-cat", "-a", disk, &guest_path))?;
         if !output.status.success() {
             bail!("finalized image does not contain {guest_path}");
         }
@@ -64,7 +57,7 @@ pub(in crate::image) fn verify_guest_contract(
     }
 
     let passwd = runner.text(
-        cmd!("sudo", "virt-cat", "-a", disk, "/etc/passwd"),
+        cmd!("virt-cat", "-a", disk, "/etc/passwd"),
         "inspect finalized guest users",
     )?;
     let expected_user = format!(
@@ -81,7 +74,7 @@ pub(in crate::image) fn verify_guest_contract(
         bail!("finalized image does not contain the required guest user");
     }
     let group = runner.text(
-        cmd!("sudo", "virt-cat", "-a", disk, "/etc/group"),
+        cmd!("virt-cat", "-a", disk, "/etc/group"),
         "inspect finalized guest groups",
     )?;
     let expected_group = format!("{}:x:{}:", wt_guest::GUEST_GROUP, identity.gid);
@@ -91,14 +84,13 @@ pub(in crate::image) fn verify_guest_contract(
 
     // virt-ls lists directories only, so look for the entry in /usr/bin.
     let usr_bin = runner.text(
-        cmd!("sudo", "virt-ls", "-a", disk, "/usr/bin"),
+        cmd!("virt-ls", "-a", disk, "/usr/bin"),
         "inspect finalized guest /usr/bin",
     )?;
     if !usr_bin.lines().any(|name| name == "byobu-tmux") {
         bail!("finalized image does not contain /usr/bin/byobu-tmux");
     }
     let color = runner.output(cmd!(
-        "sudo",
         "virt-cat",
         "-a",
         disk,
@@ -109,7 +101,6 @@ pub(in crate::image) fn verify_guest_contract(
     }
     let listing = runner.text(
         cmd!(
-            "sudo",
             "virt-ls",
             "--long",
             "--recursive",

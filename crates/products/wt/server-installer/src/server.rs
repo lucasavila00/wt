@@ -6,7 +6,7 @@ pub(crate) use validation::{prepare_e2e, validate, validate_e2e};
 use crate::host;
 use crate::image;
 use crate::install_input::{serialize_capacity_config, serialize_server_config, InstallInput};
-use crate::support::{cmd, require_root_file, sudo_install, sudo_move, Runner};
+use crate::support::{cmd, install_file, move_file, require_root_file, Runner};
 use anyhow::{bail, Context, Result};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -18,7 +18,7 @@ const SERVER_SERVICE_PATH: &str = "/etc/systemd/system/wts.service";
 
 pub(crate) fn install(runner: &impl Runner, input_path: &Path) -> Result<()> {
     phase("Validating the installation");
-    require_server_user()?;
+    crate::support::require_root()?;
     let (input, server, server_bytes) = load_install_input(input_path)?;
     require_workspace()?;
     require_installed_config_compatible(input_path, &server)?;
@@ -48,7 +48,7 @@ pub(crate) fn install(runner: &impl Runner, input_path: &Path) -> Result<()> {
 }
 
 pub(crate) fn image(runner: &impl Runner, input_path: &Path, rebuild: bool) -> Result<()> {
-    require_server_user()?;
+    crate::support::require_root()?;
     let (input, server, _) = load_install_input(input_path)?;
     require_workspace()?;
     prepare_host(runner, &server)?;
@@ -63,11 +63,16 @@ pub(crate) fn image(runner: &impl Runner, input_path: &Path, rebuild: bool) -> R
 }
 
 pub(crate) fn verify_images(runner: &impl Runner, input_path: &Path) -> Result<()> {
-    require_server_user()?;
+    crate::support::require_root()?;
     let (input, server, _) = load_install_input(input_path)?;
     require_workspace()?;
     binaries::build_static(runner)?;
     image::verify(&input, &server)
+}
+
+pub(crate) fn probe_image(input_path: &Path, image_path: &Path) -> Result<()> {
+    let (input, server, _) = load_install_input(input_path)?;
+    image::probe(&input, &server, image_path)
 }
 
 fn prepare_host(runner: &impl Runner, config: &ServerConfig) -> Result<()> {
@@ -95,10 +100,6 @@ fn success_message(input_path: &Path) -> String {
         "WT server is ready.\nConfig: {}\nService started: wts\nNext: configure a WT client, then run `wt new NAME`.",
         input_path.display()
     )
-}
-
-fn require_server_user() -> Result<()> {
-    wt_server::validate_process_identity().map_err(anyhow::Error::msg)
 }
 
 fn require_workspace() -> Result<()> {
@@ -186,7 +187,7 @@ fn install_server_config(
         }
     } else {
         runner.run(
-            cmd!("sudo", "install", "-d", "-o", "root", "-g", "root", "-m", "0755", "/etc/wt",),
+            cmd!("install", "-d", "-o", "root", "-g", "root", "-m", "0755", "/etc/wt",),
             "create /etc/wt",
         )?;
     }
@@ -196,8 +197,8 @@ fn install_server_config(
     if temporary.exists() {
         bail!("stale config install file exists: {}", temporary.display());
     }
-    sudo_install(runner, &local, temporary, 0o644)?;
-    sudo_move(runner, temporary, Path::new(SERVER_CONFIG_PATH))?;
+    install_file(runner, &local, temporary, 0o644)?;
+    move_file(runner, temporary, Path::new(SERVER_CONFIG_PATH))?;
     let _ = fs::remove_file(local);
     Ok(())
 }
@@ -221,8 +222,8 @@ fn install_capacity_config(
             temporary.display()
         );
     }
-    sudo_install(runner, &local, temporary, 0o644)?;
-    sudo_move(runner, temporary, path)?;
+    install_file(runner, &local, temporary, 0o644)?;
+    move_file(runner, temporary, path)?;
     require_root_file(path, 0o644)
 }
 
@@ -238,16 +239,13 @@ fn install_services(
         &server_service(server),
         replace_runtime,
     )?;
+    runner.run(cmd!("systemctl", "daemon-reload"), "reload systemd units")?;
     runner.run(
-        cmd!("sudo", "systemctl", "daemon-reload"),
-        "reload systemd units",
-    )?;
-    runner.run(
-        cmd!("sudo", "systemctl", "enable", "wts.service"),
+        cmd!("systemctl", "enable", "wts.service"),
         "enable wts.service",
     )?;
     runner.run(
-        cmd!("sudo", "systemctl", "restart", "wts.service"),
+        cmd!("systemctl", "restart", "wts.service"),
         "restart wts.service",
     )?;
     Ok(())
@@ -273,8 +271,8 @@ fn install_service_unit(
     if temporary.exists() {
         bail!("stale service install file exists: {}", temporary.display());
     }
-    sudo_install(runner, &local, &temporary, 0o644)?;
-    sudo_move(runner, &temporary, destination)?;
+    install_file(runner, &local, &temporary, 0o644)?;
+    move_file(runner, &temporary, destination)?;
     let _ = fs::remove_file(local);
     Ok(())
 }

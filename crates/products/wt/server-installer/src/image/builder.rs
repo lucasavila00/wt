@@ -154,7 +154,6 @@ pub(super) fn run_kvm_build<R: Runner>(
     )?;
     runner.timed_run(
         cmd!(
-            "sudo",
             "virt-resize",
             "--expand",
             "/dev/sda1",
@@ -193,8 +192,8 @@ pub(super) fn run_kvm_build<R: Runner>(
     fs::write(&mount_shared_files, MOUNT_SHARED_FILES).context("write shared-file mount setup")?;
     fs::write(&network_config, NETWORK_CONFIG).context("write image network configuration")?;
 
-    let mut customize = Command::new("sudo");
-    customize.arg("virt-customize").arg("-a").arg(&paths.disk);
+    let mut customize = Command::new("virt-customize");
+    customize.arg("-a").arg(&paths.disk);
     for (source, guest_path) in [
         (context.byobu, "/var/tmp/wt-byobu.deb"),
         (environment.as_path(), "/var/tmp/wt-image-build.env"),
@@ -271,7 +270,6 @@ pub(super) fn run_kvm_build<R: Runner>(
     )?;
     let marker_metadata = runner.text(
         cmd!(
-            "sudo",
             "virt-ls",
             "--long",
             "--recursive",
@@ -302,7 +300,6 @@ pub(super) fn finalize_reusable_image(runner: &impl Runner, paths: &BuildPaths) 
     let identity = wt_guest::wt_identity().map_err(anyhow::Error::msg)?;
     runner.timed_run(
         cmd!(
-            "sudo",
             "virt-copy-out",
             "-a",
             &paths.disk,
@@ -314,7 +311,6 @@ pub(super) fn finalize_reusable_image(runner: &impl Runner, paths: &BuildPaths) 
     println!("Finalizing {IMAGE_KIND} golden image for reuse (sysprep and sanitization)...");
     runner.timed_run(
         cmd!(
-            "sudo",
             "virt-sysprep",
             "-a",
             &paths.disk,
@@ -327,7 +323,6 @@ pub(super) fn finalize_reusable_image(runner: &impl Runner, paths: &BuildPaths) 
     fs::write(&finalizer, FINALIZE_IMAGE).context("write image finalizer")?;
     runner.timed_run(
         cmd!(
-            "sudo",
             "virt-customize",
             "-a",
             &paths.disk,
@@ -350,7 +345,6 @@ pub(super) fn finalize_reusable_image(runner: &impl Runner, paths: &BuildPaths) 
     )?;
     runner.timed_run(
         cmd!(
-            "sudo",
             "virt-sysprep",
             "-a",
             &paths.disk,
@@ -363,13 +357,7 @@ pub(super) fn finalize_reusable_image(runner: &impl Runner, paths: &BuildPaths) 
     verify_guest_contract(runner, &paths.disk, identity)?;
     let tmux_sha256 = runner
         .text(
-            cmd!(
-                "sudo",
-                "virt-cat",
-                "-a",
-                &paths.disk,
-                "/var/lib/wt-tmux-sha256"
-            ),
+            cmd!("virt-cat", "-a", &paths.disk, "/var/lib/wt-tmux-sha256"),
             "read finalized tmux checksum",
         )?
         .trim()
@@ -382,20 +370,20 @@ pub(super) fn finalize_reusable_image(runner: &impl Runner, paths: &BuildPaths) 
 
 fn verify_reusable_image_sanitization(runner: &impl Runner, paths: &BuildPaths) -> Result<()> {
     let machine_id = runner.text(
-        cmd!("sudo", "virt-cat", "-a", &paths.disk, "/etc/machine-id"),
+        cmd!("virt-cat", "-a", &paths.disk, "/etc/machine-id"),
         "verify empty reusable image machine identity",
     )?;
     if !machine_id.is_empty() {
         bail!("reusable image machine identity was not cleared");
     }
     for path in ["/usr/bin/cloud-init", "/etc/cloud", "/var/lib/cloud"] {
-        let output = runner.output(cmd!("sudo", "virt-ls", "-a", &paths.disk, path))?;
+        let output = runner.output(cmd!("virt-ls", "-a", &paths.disk, path))?;
         if output.status.success() {
             bail!("reusable image still contains removed bootstrap state at {path}");
         }
     }
     let ssh_files = runner.text(
-        cmd!("sudo", "virt-ls", "-a", &paths.disk, "/etc/ssh"),
+        cmd!("virt-ls", "-a", &paths.disk, "/etc/ssh"),
         "inspect reusable image SSH state",
     )?;
     if ssh_files.lines().any(|name| name.starts_with("ssh_host_")) {
@@ -456,10 +444,6 @@ fn start_kvm_build_guest(
         ),
         "start KVM image build guest",
     )?;
-    runner.run(
-        cmd!("sudo", "chmod", "0640", console),
-        "permit image build console reading",
-    )?;
     ConsoleLog::open(console)
 }
 
@@ -518,7 +502,7 @@ pub(super) fn read_build_file(
     guest_path: &str,
     action: &str,
 ) -> Result<String> {
-    match runner.text(cmd!("sudo", "virt-cat", "-a", disk, guest_path), action) {
+    match runner.text(cmd!("virt-cat", "-a", disk, guest_path), action) {
         Ok(text) => Ok(text),
         Err(error) => {
             let log = fs::read_to_string(console).context("read failed image build console")?;

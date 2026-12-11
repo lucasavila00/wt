@@ -16,7 +16,8 @@ account, and the only way in was an OpenSSH hop to `wt@localhost`.
 The control socket is `0660` and `/run/wt` is `0750`, both group `wt`. Members
 of the `wt` group may use a local context. Joining the group is an explicit
 administrator action (`sudo usermod -aG wt $USER`) and grants the same control
-over worlds that the `wt` account has; it does not grant `wt`'s sudo rights.
+over worlds that the `wt` account has; `wt` itself has no sudo rights
+(ADR 0039).
 Everyone else is still refused.
 
 Remote clients are unchanged and keep using OpenSSH contexts.

@@ -1,12 +1,16 @@
 # Server operations
 
-WT servers run Ubuntu 24.04 amd64 with KVM. Install as the normal `wt` user,
-never as root.
+WT servers run Ubuntu 24.04 amd64 with KVM. The `wt` account owns the WT
+checkout and runs the server; it has no sudo rights. Install from an
+administrator account with `sudo`; the installer drops to `wt` to build:
 
 ```text
 cp examples/server-config/wt-server.development.toml ./server.toml
-scripts/install-server --config ./server.toml
+sudo scripts/install-server --config ./server.toml
 ```
+
+`make install-server`, `make prepare-image`, `make clear`, and `make nuke`
+call the same scripts through `sudo`.
 
 The installer prepares libvirt, capacity state, pane observation, and a
 verified guest golden image. Every image contains OpenSSH, QEMU guest support,

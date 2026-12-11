@@ -65,7 +65,7 @@ pub(crate) fn prepare_state(runner: &impl Runner, config: &ServerConfig) -> Resu
         &["check", args[1], args[2], args[3], args[4]],
         "validate server host",
     )?;
-    runner.run_script(
+    runner.run_script_as_wt(
         &ssh_authorized_keys_share(),
         &["--check"],
         "validate SSH authorized keys share",
@@ -75,7 +75,7 @@ pub(crate) fn prepare_state(runner: &impl Runner, config: &ServerConfig) -> Resu
         &args,
         "prepare server host",
     )?;
-    runner.run_script(
+    runner.run_script_as_wt(
         &ssh_authorized_keys_share(),
         &[],
         "prepare SSH authorized keys share",
@@ -108,6 +108,10 @@ mod tests {
                 args.iter().map(|arg| (*arg).to_owned()).collect(),
             ));
             Ok(())
+        }
+
+        fn run_script_as_wt(&self, script: &[u8], args: &[&str], action: &str) -> Result<()> {
+            self.run_script(script, &[&["as wt:"], args].concat(), action)
         }
     }
 
@@ -157,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn host_and_auth_preconditions_run_before_mutation() {
+    fn host_and_auth_preconditions_run_before_mutation_and_keys_stay_wt_owned() {
         let runner = RecordingRunner(RefCell::new(Vec::new()));
         prepare_state(&runner, &config()).unwrap();
 
@@ -176,7 +180,7 @@ mod tests {
                 ),
                 (
                     "validate SSH authorized keys share".to_owned(),
-                    vec!["--check".to_owned()],
+                    vec!["as wt:".to_owned(), "--check".to_owned()],
                 ),
                 (
                     "prepare server host".to_owned(),
@@ -188,7 +192,10 @@ mod tests {
                         "/var/lib/libvirt/images/wt".to_owned(),
                     ],
                 ),
-                ("prepare SSH authorized keys share".to_owned(), vec![]),
+                (
+                    "prepare SSH authorized keys share".to_owned(),
+                    vec!["as wt:".to_owned()],
+                ),
             ]
         );
     }

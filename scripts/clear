@@ -10,19 +10,16 @@ report_failure() {
 trap report_failure EXIT
 
 if [[ $# -ne 0 ]]; then
-    echo "usage: scripts/clear" >&2
+    echo "usage: sudo scripts/clear" >&2
     exit 2
 fi
-if [[ $EUID -eq 0 ]]; then
-    echo "run this script as the server user, not with sudo" >&2
-    exit 1
-fi
-if [[ ! -t 0 ]]; then
-    echo "run this script in an interactive terminal; sudo authentication is required" >&2
-    exit 1
-fi
+# shellcheck source=../assets/server/wt-identity.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/assets/server/wt-identity.sh"
+wt_require_root
+wt_uid=$WT_IDENTITY_UID
+wt_home=$WT_IDENTITY_HOME
 
-sudo systemctl stop wts.service 2>/dev/null || true
+systemctl stop wts.service 2>/dev/null || true
 
 # A development server may have been started directly rather than by systemd.
 # Stop every current WT daemon before removing its database so it cannot
@@ -35,7 +32,7 @@ for process in /proc/[0-9]*/exe; do
         wts)
             pid=${process#/proc/}
             pid=${pid%/exe}
-            if [[ $(stat -c %u "/proc/$pid" 2>/dev/null) == "$EUID" ]]; then
+            if [[ $(stat -c %u "/proc/$pid" 2>/dev/null) == "$wt_uid" ]]; then
                 daemon_pids+=("$pid")
                 kill "$pid" 2>/dev/null || true
             fi
@@ -67,22 +64,22 @@ for domain in "${domains[@]}"; do
     virsh -c qemu:///system undefine "$domain" --nvram
 done
 
-rm -rf "$HOME/.local/state/wt" "$HOME/.ssh/wt"
-sudo rm -rf /etc/wt /var/lib/wt/observation /var/lib/libvirt/images/wt
+rm -rf "$wt_home/.local/state/wt" "$wt_home/.ssh/wt"
+rm -rf /etc/wt /var/lib/wt/observation /var/lib/libvirt/images/wt
 kvm_gid=$(getent group kvm | cut -d: -f3)
 if [[ -z $kvm_gid ]]; then
     echo "kvm group not found" >&2
     exit 1
 fi
-sudo install -d -o "$EUID" -g "$kvm_gid" -m 2770 /var/lib/libvirt/images/wt
-sudo setfacl -m u:libvirt-qemu:--x -- /var/lib/libvirt/images/wt
+install -d -o "$wt_uid" -g "$kvm_gid" -m 2770 /var/lib/libvirt/images/wt
+setfacl -m u:libvirt-qemu:--x -- /var/lib/libvirt/images/wt
 
 failed=0
 if virsh -c qemu:///system list --all --name | awk '/^wt-/{found=1} END {exit !found}'; then
     echo "WT domains remain after cleanup" >&2
     failed=1
 fi
-for path in "$HOME/.local/state/wt" "$HOME/.ssh/wt" /etc/wt /var/lib/wt/observation; do
+for path in "$wt_home/.local/state/wt" "$wt_home/.ssh/wt" /etc/wt /var/lib/wt/observation; do
     if [[ -e $path ]]; then
         echo "WT state remains after cleanup: $path" >&2
         failed=1
@@ -94,7 +91,7 @@ for process in /proc/[0-9]*/exe; do
         wts)
             pid=${process#/proc/}
             pid=${pid%/exe}
-            if [[ $(stat -c %u "/proc/$pid" 2>/dev/null) == "$EUID" ]]; then
+            if [[ $(stat -c %u "/proc/$pid" 2>/dev/null) == "$wt_uid" ]]; then
                 echo "WT daemon remains after cleanup: ${executable##*/} (PID $pid)" >&2
                 failed=1
             fi

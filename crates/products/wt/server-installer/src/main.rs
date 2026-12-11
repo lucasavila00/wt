@@ -67,6 +67,16 @@ enum ImageCommand {
         #[arg(long)]
         config: PathBuf,
     },
+    /// Boot a staged image as `wt`; the root installer runs this step.
+    #[command(hide = true)]
+    Probe {
+        /// Path to the install input TOML.
+        #[arg(long)]
+        config: PathBuf,
+        /// Staged image to boot.
+        #[arg(long)]
+        image: PathBuf,
+    },
 }
 
 #[allow(dead_code)]
@@ -111,6 +121,9 @@ pub fn run_from(
         SetupCommand::Image {
             command: ImageCommand::Verify { config },
         } => server::verify_images(&runner, &config).context("image verification stopped")?,
+        SetupCommand::Image {
+            command: ImageCommand::Probe { config, image },
+        } => server::probe_image(&config, &image).context("image probe stopped")?,
     }
     Ok(())
 }

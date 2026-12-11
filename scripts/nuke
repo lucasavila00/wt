@@ -12,19 +12,15 @@ trap report_failure EXIT
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 if [[ $# -ne 0 ]]; then
-    echo "usage: scripts/nuke" >&2
+    echo "usage: sudo scripts/nuke" >&2
     exit 2
 fi
-if [[ $EUID -eq 0 ]]; then
-    echo "run this script as the server user, not with sudo" >&2
-    exit 1
-fi
-if [[ ! -t 0 ]]; then
-    echo "run this script in an interactive terminal; sudo authentication is required" >&2
-    exit 1
-fi
+# shellcheck source=../assets/server/wt-identity.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/assets/server/wt-identity.sh"
+wt_require_root
+wt_home=$WT_IDENTITY_HOME
 
-sudo systemctl disable --now wts.service 2>/dev/null || true
+systemctl disable --now wts.service 2>/dev/null || true
 
 mapfile -t domains < <(virsh -c qemu:///system list --all --name | awk '/^wt-/{print}')
 for domain in "${domains[@]}"; do
@@ -35,10 +31,10 @@ for domain in "${domains[@]}"; do
     virsh -c qemu:///system undefine "$domain" --nvram
 done
 
-sudo rm -f /etc/systemd/system/wts.service
-rm -rf "$root/imgs" "$HOME/.local/state/wt" "$HOME/.ssh/wt" "$HOME/.wt"
-rm -rf "$HOME/.ssh/.wt-authorized-keys"
-sudo systemctl daemon-reload
-sudo rm -rf /etc/wt /var/lib/wt/images /var/lib/wt/observation \
+rm -f /etc/systemd/system/wts.service
+rm -rf "$root/imgs" "$wt_home/.local/state/wt" "$wt_home/.ssh/wt" "$wt_home/.wt"
+rm -rf "$wt_home/.ssh/.wt-authorized-keys"
+systemctl daemon-reload
+rm -rf /etc/wt /var/lib/wt/images /var/lib/wt/observation \
     /var/lib/libvirt/images/wt \
     /run/wt-image-build
