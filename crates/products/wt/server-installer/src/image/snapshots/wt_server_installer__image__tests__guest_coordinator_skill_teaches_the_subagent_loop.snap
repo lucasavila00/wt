@@ -14,7 +14,11 @@ in one world, each in its own Byobu window, and share its disk (use a git
 worktree per subagent when they edit the same repository). Create another
 world only when the work needs its own machine. Inside a world, `wt` is
 preinstalled with one context, `host`. There it manages only the worlds that
-world created, and deleting a world deletes the worlds it created.
+world created, and deleting a world deletes the worlds it created. From
+inside a world, `wt pane` sees only the panes of worlds that world created,
+not that world's own panes, so an empty `wt pane ls` inside does not mean
+no agents are running in that world; those panes are seen from the
+workstation or in the world's Byobu session.
 
 Run `wt help` and `wt help pane` for every option.
 
