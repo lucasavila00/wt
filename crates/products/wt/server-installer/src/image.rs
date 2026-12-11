@@ -37,9 +37,11 @@ const BUILD_NAME: &str = "wt-image-build";
 const GUEST_IMAGE_BUILD: &[u8] = include_bytes!("../../../../../assets/world/guest/build-image.sh");
 const GUEST_SHELL: &[u8] = include_bytes!("../../../../../assets/world/guest/shell.sh");
 const GUEST_PREPARE: &[u8] = include_bytes!("../../../../../assets/world/guest/prepare.sh");
+const GUEST_XDG_OPEN: &[u8] = include_bytes!("../../../../../assets/world/guest/xdg-open.sh");
 const GUEST_INPUTS: &[(&str, &str, &[u8])] = &[
     ("guest-shell", "/var/tmp/wt-guest-shell", GUEST_SHELL),
     ("guest-prepare", "/var/tmp/wt-guest-prepare", GUEST_PREPARE),
+    ("xdg-open", "/var/tmp/wt-xdg-open", GUEST_XDG_OPEN),
 ];
 const GUEST_BINARY_INPUTS: &[(&str, &str)] = &[("wtg", "/var/tmp/wtg")];
 #[derive(Debug, Deserialize, Serialize)]
