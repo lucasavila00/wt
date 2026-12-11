@@ -181,9 +181,15 @@ fn run_loop(
                     redraw = true;
                 } else {
                     let mut worlds = shell_worlds(&snapshot.worlds);
-                    for world in &mut worlds {
-                        if let Some(notice) = snapshot.ssh_notices.get(&world.name) {
-                            world.ssh_notice = Some(notice.clone());
+                    if let Some(error) = &snapshot.ssh_sync_error {
+                        for world in &mut worlds {
+                            if snapshot.blocked_worlds.contains(&world.name) {
+                                world.ssh_notice = Some(error.clone());
+                                world.detail = match world.detail.as_str() {
+                                    "-" => error.clone(),
+                                    detail => format!("{error}; {detail}"),
+                                };
+                            }
                         }
                     }
                     let area: Rect = terminal

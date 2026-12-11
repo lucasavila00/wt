@@ -8,13 +8,12 @@ terminal rows.
 The world list and Byobu panes refresh independently in the background. Each
 worker starts its next refresh five seconds after the previous one finishes.
 Worlds created elsewhere are connected automatically, and removed worlds
-disappear. When a refresh returns a world whose SSH access is missing from or
-differs in the managed inventory (`~/.ssh/wt/`), the shell syncs that
-inventory before connecting the world, so a world created while the shell is
-running is connectable on the next refresh. If the sync fails, the world's
-card shows the failure and the world cannot be opened until a later refresh
-syncs it; other worlds are unaffected. A world refresh that cannot list every
-configured context leaves the last complete list in place.
+disappear. When a refresh returns a world whose SSH access the managed
+inventory (`~/.ssh/wt/`) doesn't have current, the shell syncs it before
+connecting the world; if the sync fails, the world's card shows the error and
+that world cannot be opened until a later refresh syncs it. A world refresh
+that cannot list every configured context leaves the last complete list in
+place.
 
 The dim control bar shows the active world and its position in the world list, along
 with command hints. `F5`, the ` WT` brand, the world label, or the `F5: dashboard`

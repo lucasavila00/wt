@@ -251,11 +251,6 @@ fn draw_worlds(frame: &mut Frame<'_>, area: Rect, model: &ShellModel, creation: 
         }
         let world = &model.worlds()[index];
         let (icon, color, status) = super::world_card::status(world);
-        let detail = match &world.ssh_notice {
-            Some(notice) if world.detail == "-" => Some(notice.clone()),
-            Some(notice) => Some(format!("{notice}; {}", world.detail)),
-            None => (world.detail != "-").then(|| world.detail.clone()),
-        };
         grid.render_card(frame, card, |rect, buffer| {
             let panes = super::world_card::pane_lines(world, model.control().panes());
             super::world_card::draw(
@@ -266,7 +261,7 @@ fn draw_worlds(frame: &mut Frame<'_>, area: Rect, model: &ShellModel, creation: 
                 &status,
                 &world.name,
                 &world.resources,
-                detail.as_deref(),
+                (world.detail != "-").then_some(world.detail.as_str()),
                 &panes,
                 index == model.active(),
                 "",
@@ -384,17 +379,6 @@ mod tests {
         model.control_mut().set_capacity(capacity());
 
         insta::assert_snapshot!(rendered_control(&model, 128, 20));
-    }
-
-    #[test]
-    fn snapshots_a_world_card_with_an_ssh_notice() {
-        let mut blocked = super::super::model::ShellWorld::test("ars.clever-turtle", 1);
-        blocked.ssh_notice = Some("SSH inventory synchronization failed: boom".into());
-        let mut model = ShellModel::new(vec![blocked]);
-        model.show_worlds();
-        model.finish_worlds_refresh(Ok("2026-08-28T10:26:08Z".into()));
-
-        insta::assert_snapshot!(rendered_control(&model, 80, 20));
     }
 
     #[test]
