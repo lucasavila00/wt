@@ -89,8 +89,12 @@ pub(in crate::image) fn verify_guest_contract(
         bail!("finalized image does not contain the required guest group");
     }
 
-    let byobu = runner.output(cmd!("sudo", "virt-ls", "-a", disk, "/usr/bin/byobu-tmux"))?;
-    if !byobu.status.success() {
+    // virt-ls lists directories only, so look for the entry in /usr/bin.
+    let usr_bin = runner.text(
+        cmd!("sudo", "virt-ls", "-a", disk, "/usr/bin"),
+        "inspect finalized guest /usr/bin",
+    )?;
+    if !usr_bin.lines().any(|name| name == "byobu-tmux") {
         bail!("finalized image does not contain /usr/bin/byobu-tmux");
     }
     let color = runner.output(cmd!(
