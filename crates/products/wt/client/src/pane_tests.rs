@@ -1,5 +1,5 @@
 use super::*;
-use wt_control_protocol::{PaneCell, PaneColor, PaneRender};
+use wt_control_protocol::{PaneCell, PaneColor, PaneCursor, PaneRender};
 
 /// A frame whose rows are `lines`, with a blank continuation cell after each
 /// double-width character, as the server builds it.
@@ -22,6 +22,7 @@ fn frame(lines: &[&str], columns: u16) -> PaneFrame {
         rows: u16::try_from(lines.len()).unwrap(),
         columns,
         cells,
+        cursor: None,
     }
 }
 
@@ -113,23 +114,123 @@ fn screen_text_keeps_wide_characters_whole_and_trims_rows() {
 fn wait_condition_needs_an_unchanged_screen_for_the_quiet_period() {
     let start = Instant::now();
     let mut condition = Condition::new(Some(Duration::from_secs(5)), None, start);
-    let working = vec!["working".to_owned()];
-    let done = vec!["done".to_owned()];
+    let working = frame(&["working"], 12);
+    let done = frame(&["done"], 12);
 
     assert!(!condition.met(&working, start));
     assert!(!condition.met(&done, start + Duration::from_secs(4)));
     assert!(!condition.met(&done, start + Duration::from_secs(8)));
     assert!(condition.met(&done, start + Duration::from_secs(9)));
+
+    // A highlight-only move changes the screen, so it restarts the wait.
+    let mut highlighted = done.clone();
+    highlighted.cells[0].inverse = true;
+    assert!(!condition.met(&highlighted, start + Duration::from_secs(10)));
+    assert!(condition.met(&highlighted, start + Duration::from_secs(15)));
 }
 
 #[test]
 fn wait_condition_returns_as_soon_as_a_line_matches() {
     let start = Instant::now();
-    let until = regex::Regex::new(r"^> ").unwrap();
+    let until = regex::Regex::new(r"^>").unwrap();
     let mut condition = Condition::new(Some(Duration::from_secs(60)), Some(until), start);
 
-    assert!(!condition.met(&["thinking".to_owned()], start));
-    assert!(condition.met(&["result".to_owned(), "> ".to_owned()], start));
+    assert!(!condition.met(&frame(&["thinking"], 12), start));
+    assert!(condition.met(&frame(&["result", "> "], 12), start));
+}
+
+#[test]
+fn screen_json_exposes_cursor_and_cell_styling() {
+    let mut observation = pane("%1", 0, "opencode");
+    let mut frame = frame(&["ab> ", "next"], 8);
+    for styled in &mut frame.cells[0..2] {
+        styled.foreground = PaneColor::Indexed { index: 1 };
+        styled.bold = true;
+    }
+    frame.cells[2].inverse = true;
+    frame.cursor = Some(PaneCursor { row: 0, column: 2 });
+    observation.render.frame = frame;
+
+    insta::assert_snapshot!(
+        serde_json::to_string_pretty(&screen_json(&observation, "local.dev:%1".into())).unwrap(),
+        @r###"
+        {
+          "target": "local.dev:%1",
+          "pane_id": "%1",
+          "cwd": "/home/wt/aula",
+          "rows": 2,
+          "columns": 8,
+          "cursor": {
+            "row": 0,
+            "column": 2
+          },
+          "fingerprint": "b760ab3a3d5f376928b04714ab0d9c204bb9b98ba978873acdf9d30e95e19046",
+          "lines": [
+            "ab>",
+            "next"
+          ],
+          "styled_lines": [
+            [
+              {
+                "text": "ab",
+                "foreground": {
+                  "kind": "indexed",
+                  "index": 1
+                },
+                "bold": true
+              },
+              {
+                "text": ">",
+                "inverse": true
+              }
+            ],
+            [
+              {
+                "text": "next"
+              }
+            ]
+          ]
+        }
+        "###
+    );
+}
+
+#[test]
+fn styled_lines_match_the_plain_text_and_group_equal_styles() {
+    let mut frame = frame(&["日本 ok", "   "], 12);
+    // The cell after the two wide characters: a styled space between them
+    // and the following text.
+    frame.cells[4].background = PaneColor::Rgb {
+        red: 1,
+        green: 2,
+        blue: 3,
+    };
+
+    let styled = styled_lines(&frame);
+    let joined = styled
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|segment| segment.text.as_str())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(joined, screen_lines(&frame));
+    assert_eq!(styled[0].len(), 3);
+    assert!(styled[1].is_empty());
+}
+
+#[test]
+fn fingerprint_changes_with_styling_and_cursor_not_just_text() {
+    let base = frame(&["pick"], 8);
+    let mut highlighted = base.clone();
+    highlighted.cells[0].inverse = true;
+    let mut cursored = base.clone();
+    cursored.cursor = Some(PaneCursor { row: 0, column: 3 });
+
+    assert_eq!(fingerprint(&base), fingerprint(&base.clone()));
+    assert_ne!(fingerprint(&base), fingerprint(&highlighted));
+    assert_ne!(fingerprint(&base), fingerprint(&cursored));
 }
 
 #[test]

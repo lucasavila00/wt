@@ -28,6 +28,7 @@ fn render(window_index: i64, window_name: &str) -> wt_control_protocol::PaneRend
                 underlined: false,
                 inverse: false,
             }],
+            cursor: None,
         },
     }
 }
@@ -60,6 +61,7 @@ fn attaches_each_card_to_its_observed_frame() {
             underlined: false,
             inverse: false,
         }],
+        cursor: None,
     };
     let mut pane = observation(&world, 1);
     pane.render = wt_control_protocol::PaneRender {

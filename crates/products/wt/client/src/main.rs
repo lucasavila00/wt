@@ -63,7 +63,9 @@ Running subagents:
                                                 waits for its effect and prints
                                                 the changed screen.
   wt pane wait TARGET --until RE --quiet N    Wait for it, print the screen.
-  wt pane show TARGET [--json]                Its screen right now.
+  wt pane show TARGET [--json]                Its screen right now; --json adds the
+                                              cursor position and styled_lines, so a
+                                              moved highlight/cursor is visible.
   wt pane kill TARGET                         Close it.
   Long waits belong in a background task/subagent, not the coordinator's
   main session: keep coordinating and collect the screen when it finishes.

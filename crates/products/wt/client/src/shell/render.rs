@@ -364,6 +364,7 @@ mod tests {
             rows: u16::try_from(lines.len()).unwrap(),
             columns,
             cells,
+            cursor: None,
         }
     }
 
@@ -451,6 +452,7 @@ mod tests {
                             underlined: false,
                             inverse: false,
                         }],
+                        cursor: None,
                     },
                 },
             },

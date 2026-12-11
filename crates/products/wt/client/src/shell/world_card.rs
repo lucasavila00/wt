@@ -167,6 +167,7 @@ mod tests {
                             underlined: false,
                             inverse: false,
                         }],
+                        cursor: None,
                     },
                 },
             },

@@ -5,7 +5,7 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
-use wt_control_protocol::{MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS};
+use wt_control_protocol::{PaneCursor, MAX_PANE_FRAME_COLUMNS, MAX_PANE_FRAME_ROWS};
 use wt_observation::{
     read_json_line, resolve_vsock_port, screen_fingerprint, valid_byobu_pane_id,
     valid_byobu_tmux_session, validate_pane_observations, write_json_line, ClientOperation,
@@ -25,6 +25,7 @@ struct PaneTarget {
     window_name: String,
     rows: u16,
     columns: u16,
+    cursor: Option<PaneCursor>,
     cwd: String,
 }
 
@@ -95,6 +96,7 @@ struct PaneState {
     screen_fingerprint: String,
     rows: u16,
     columns: u16,
+    cursor: Option<PaneCursor>,
     window_index: i64,
     window_name: String,
     cwd: String,
@@ -124,6 +126,7 @@ impl Relay {
                     screen_fingerprint: pane.screen_fingerprint.clone(),
                     rows: pane.rows,
                     columns: pane.columns,
+                    cursor: pane.cursor,
                     window_index: pane.window_index,
                     window_name: pane.window_name.clone(),
                     cwd: pane.cwd.clone(),
@@ -178,7 +181,7 @@ fn read_panes() -> Result<Vec<PaneObservation>> {
             "list-panes",
             "-a",
             "-F",
-            "#{session_name}\t#{pane_id}\t#{window_index}\t#{window_name}\t#{pane_current_command}\t#{pane_height}\t#{pane_width}\t#{pane_current_path}",
+            "#{session_name}\t#{pane_id}\t#{window_index}\t#{window_name}\t#{pane_current_command}\t#{pane_height}\t#{pane_width}\t#{cursor_x}\t#{cursor_y}\t#{cursor_flag}\t#{pane_current_path}",
         ])
         .output()
         .context("list Byobu panes")?;
@@ -205,10 +208,14 @@ fn parse_pane_target(line: &[u8]) -> Option<PaneTarget> {
     let (window_name, command) = rest.split_once('\t')?;
     let (command, rows) = command.split_once('\t')?;
     let (rows, columns) = rows.split_once('\t')?;
-    let (columns, cwd) = columns.split_once('\t')?;
+    let (columns, cursor_x) = columns.split_once('\t')?;
+    let (cursor_x, cursor_y) = cursor_x.split_once('\t')?;
+    let (cursor_y, cursor_flag) = cursor_y.split_once('\t')?;
+    let (cursor_flag, cwd) = cursor_flag.split_once('\t')?;
     let rows = rows.parse().ok()?;
     let columns = columns.parse().ok()?;
     let window_index = window_index.parse().ok()?;
+    let cursor = parse_cursor(cursor_x, cursor_y, cursor_flag, rows, columns)?;
     (valid_byobu_tmux_session(tmux_session)
         && valid_byobu_pane_id(pane_id)
         && window_index >= 0
@@ -224,8 +231,27 @@ fn parse_pane_target(line: &[u8]) -> Option<PaneTarget> {
         window_name: window_name.to_owned(),
         rows,
         columns,
+        cursor,
         cwd: cwd.to_owned(),
     })
+}
+
+/// tmux reports `cursor_flag` 1 when the pane shows its cursor and 0 when
+/// it hides it; a hidden cursor has no position worth reporting.
+fn parse_cursor(
+    cursor_x: &str,
+    cursor_y: &str,
+    cursor_flag: &str,
+    rows: u16,
+    columns: u16,
+) -> Option<Option<PaneCursor>> {
+    let column = cursor_x.parse().ok()?;
+    let row = cursor_y.parse().ok()?;
+    match cursor_flag.parse::<u16>().ok()? {
+        0 => Some(None),
+        _ if row < rows && column < columns => Some(Some(PaneCursor { row, column })),
+        _ => None,
+    }
 }
 
 fn capture_pane(target: PaneTarget) -> Result<PaneObservation> {
@@ -251,6 +277,7 @@ fn capture_pane(target: PaneTarget) -> Result<PaneObservation> {
         cwd: target.cwd,
         rows: target.rows,
         columns: target.columns,
+        cursor: target.cursor,
         capture: Some(capture),
     })
 }
@@ -293,15 +320,18 @@ mod tests {
     #[test]
     fn accepts_live_panes_in_wt_byobu() {
         assert_eq!(
-            parse_pane_target(b"wt-host\t%1\t0\tshell\tbash\t24\t80\t/home/wt/wt").map(|target| (
-                target.tmux_session,
-                target.pane_id,
-                target.window_index,
-                target.window_name,
-                target.rows,
-                target.columns,
-                target.cwd,
-            )),
+            parse_pane_target(b"wt-host\t%1\t0\tshell\tbash\t24\t80\t2\t1\t1\t/home/wt/wt").map(
+                |target| (
+                    target.tmux_session,
+                    target.pane_id,
+                    target.window_index,
+                    target.window_name,
+                    target.rows,
+                    target.columns,
+                    target.cursor,
+                    target.cwd,
+                )
+            ),
             Some((
                 "wt-host".into(),
                 "%1".into(),
@@ -309,14 +339,39 @@ mod tests {
                 "shell".into(),
                 24,
                 80,
+                Some(PaneCursor { row: 1, column: 2 }),
                 "/home/wt/wt".into()
             ))
         );
-        assert!(parse_pane_target(b"other\t%1\t0\tshell\tbash\t24\t80\t/home/wt/wt").is_none());
-        assert!(parse_pane_target(b"wt-host\t%bad\t0\tshell\tbash\t24\t80\t/home/wt/wt").is_none());
-        assert!(parse_pane_target(b"wt-host\t%1\t-1\tshell\tbash\t24\t80\t/home/wt/wt").is_none());
-        assert!(parse_pane_target(b"wt-host\t%1\t0\t\tbash\t24\t80\t/home/wt/wt").is_none());
-        assert!(parse_pane_target(b"wt-host\t%1\t0\tshell\tbash\t101\t80\t/home/wt/wt").is_none());
+        // A hidden cursor reports no position, however tmux phrases it.
+        assert_eq!(
+            parse_pane_target(b"wt-host\t%1\t0\tshell\tbash\t24\t80\t2\t1\t0\t/home/wt/wt")
+                .map(|target| target.cursor),
+            Some(None)
+        );
+        // A visible cursor outside the pane is not a pane worth observing.
+        assert!(
+            parse_pane_target(b"wt-host\t%1\t0\tshell\tbash\t24\t80\t80\t1\t1\t/home/wt/wt")
+                .is_none()
+        );
+        assert!(
+            parse_pane_target(b"other\t%1\t0\tshell\tbash\t24\t80\t2\t1\t1\t/home/wt/wt").is_none()
+        );
+        assert!(
+            parse_pane_target(b"wt-host\t%bad\t0\tshell\tbash\t24\t80\t2\t1\t1\t/home/wt/wt")
+                .is_none()
+        );
+        assert!(
+            parse_pane_target(b"wt-host\t%1\t-1\tshell\tbash\t24\t80\t2\t1\t1\t/home/wt/wt")
+                .is_none()
+        );
+        assert!(
+            parse_pane_target(b"wt-host\t%1\t0\t\tbash\t24\t80\t2\t1\t1\t/home/wt/wt").is_none()
+        );
+        assert!(
+            parse_pane_target(b"wt-host\t%1\t0\tshell\tbash\t101\t80\t2\t1\t1\t/home/wt/wt")
+                .is_none()
+        );
     }
 
     #[test]
@@ -335,6 +390,7 @@ mod tests {
             cwd: "/home/wt".into(),
             rows: 1,
             columns: 4,
+            cursor: None,
             capture: Some(screen.into()),
         }
     }
@@ -371,6 +427,20 @@ mod tests {
         let metadata = relay.report(vec![moved, resized]);
         assert!(metadata.changed);
         assert_eq!(captures(&metadata), [None, Some("more")]);
+        relay.acknowledge(metadata.summary);
+
+        let mut cursor_moved = captured("%1", "idle");
+        cursor_moved.cwd = "/tmp".into();
+        cursor_moved.cursor = Some(PaneCursor { row: 0, column: 3 });
+        let mut held = captured("%2", "more");
+        held.columns = 5;
+        let cursor_only = relay.report(vec![cursor_moved, held]);
+        assert!(cursor_only.changed);
+        assert_eq!(captures(&cursor_only), [None, None]);
+        assert_eq!(
+            cursor_only.panes[0].cursor,
+            Some(PaneCursor { row: 0, column: 3 })
+        );
     }
 
     #[test]

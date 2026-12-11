@@ -43,6 +43,9 @@ pub fn pane_frame(captured: &[u8], rows: u16, columns: u16) -> PaneFrame {
         rows,
         columns,
         cells,
+        // Replaying the capture rows ends the replay cursor at the last
+        // row, not the pane's cursor; the store stamps the relay's cursor.
+        cursor: None,
     }
 }
 
