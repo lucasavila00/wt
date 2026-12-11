@@ -98,7 +98,7 @@ bring your own credentials into a world:
 wt new scratch --no-attach --json
 wt cp ~/.config/gh/hosts.yml scratch:~/.config/gh/hosts.yml
 wt exec scratch -- gh repo clone owner/repo
-wt exec scratch --cwd ~/repo -- make test
+wt exec scratch --cwd repo -- make test
 wt cp scratch:~/repo/report.xml ./
 wt rm scratch
 ```

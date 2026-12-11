@@ -131,13 +131,15 @@ fn validate_key(key: &str) -> Result<()> {
     )
 }
 
-/// Resolves `~` and `~/...` against the guest home and requires a directory.
+/// Resolves `~`, `~/...` and relative paths against the guest home and
+/// requires a directory.
 fn guest_dir(value: &str) -> Result<String> {
     let home = std::env::var("HOME").context("HOME is not set")?;
     let path = match value.strip_prefix('~') {
         Some("") => home,
         Some(rest) if rest.starts_with('/') => format!("{home}{rest}"),
-        _ => value.to_owned(),
+        _ if value.starts_with('/') => value.to_owned(),
+        _ => format!("{home}/{value}"),
     };
     if !std::path::Path::new(&path).is_dir() {
         bail!("no such directory in the world: {path}");
@@ -207,6 +209,7 @@ mod tests {
         assert_eq!(guest_dir("~").unwrap(), home);
         assert_eq!(guest_dir("~/").unwrap(), format!("{home}/"));
         assert_eq!(guest_dir("/").unwrap(), "/");
+        assert_eq!(guest_dir(".").unwrap(), format!("{home}/."));
         guest_dir("/definitely/not/a/dir").unwrap_err();
     }
 

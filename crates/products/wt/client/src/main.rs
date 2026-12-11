@@ -54,7 +54,7 @@ Worlds inside worlds:
   `wt exec` and `wt cp`.
 
 Running subagents:
-  wt pane new NAME --cwd ~/repo -- opencode   Start a program in a Byobu
+  wt pane new NAME --cwd repo -- opencode     Start a program in a Byobu
                                               window; prints WORLD:%ID.
   wt pane send TARGET --enter TEXT            Type a one-line message.
   wt pane wait TARGET --until RE --quiet N    Wait for it, print the screen.

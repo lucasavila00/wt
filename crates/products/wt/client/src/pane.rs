@@ -44,7 +44,7 @@ pub(crate) enum PaneCommand {
         /// Window name.
         #[arg(long)]
         name: Option<String>,
-        /// Guest directory to start in; `~/` is the guest home.
+        /// Guest directory to start in; relative paths start at the guest home.
         #[arg(long, value_name = "DIR")]
         cwd: Option<String>,
         /// Print the new pane as JSON.
@@ -444,9 +444,16 @@ fn wait(
         .map(regex::Regex::new)
         .transpose()
         .context("invalid --until pattern")?;
-    let mut pane = Pane::resolve(config, target)?;
     let started = Instant::now();
     let deadline = started + Duration::from_secs(timeout);
+    // A pane `wt pane new` just opened appears once the relay reports it.
+    let mut pane = loop {
+        match Pane::resolve(config, target) {
+            Ok(pane) => break pane,
+            Err(_) if Instant::now() < deadline => std::thread::sleep(POLL_INTERVAL),
+            Err(error) => return Err(error),
+        }
+    };
     let mut condition = Condition::new(quiet.map(Duration::from_secs), until, started);
     loop {
         let lines = screen_lines(&pane.observation.render.frame);

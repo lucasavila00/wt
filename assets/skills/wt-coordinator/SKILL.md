@@ -12,13 +12,16 @@ world created, and deleting a world deletes the worlds it created.
 
 Run `wt help` and `wt help pane` for every option.
 
+Your local shell expands an unquoted `~` before `wt` sees it. Give guest paths
+relative to the guest home (`--cwd repo`), or quote them inside `sh -c '...'`.
+
 ## 1. Start a subagent
 
 ```bash
 wt new task-123 --json                       # a few minutes; prints the world
 wt exec task-123 -- gh repo clone owner/repo  # give it the code it needs
 wt cp ./notes.md task-123:~/repo/notes.md     # and any input files
-wt pane new task-123 --name agent --cwd ~/repo -- opencode
+wt pane new task-123 --name agent --cwd repo -- opencode
 ```
 
 `wt pane new` prints the pane's target, such as `host.task-123:%2`. Use that
@@ -57,16 +60,16 @@ at once.
 
 - `wt pane show TARGET` prints what it is doing now; `--json` adds a
   `fingerprint` that changes whenever the screen does.
-- `wt exec task-123 -- cat ~/status.md` reads what it reported.
+- `wt exec task-123 -- cat status.md` reads what it reported.
 - History comes from the agent's own tools, through `wt exec`. For opencode:
 
   ```bash
-  wt exec task-123 --cwd ~/repo -- ~/.opencode/bin/opencode session list
-  wt exec task-123 --cwd ~/repo -- ~/.opencode/bin/opencode session export SESSION_ID
+  wt exec task-123 --cwd repo -- sh -c '~/.opencode/bin/opencode session list'
+  wt exec task-123 --cwd repo -- sh -c '~/.opencode/bin/opencode session export SESSION_ID'
   ```
 
   `session export` prints the full conversation as JSON.
-- `wt exec task-123 --cwd ~/repo -- git log --oneline -5` and `gh pr view`
+- `wt exec task-123 --cwd repo -- git log --oneline -5` and `gh pr view`
   show what it actually changed.
 
 ## 5. Steer it
