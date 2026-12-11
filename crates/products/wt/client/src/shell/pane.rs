@@ -88,6 +88,7 @@ impl ShellWorld {
             disk_usage_bytes: Some(1024),
             created_by: None,
         });
+        world.name = name.to_owned();
         world.resources = "2 CPU · 4G · 1G/32G disk".into();
         world.detail = "-".into();
         world
