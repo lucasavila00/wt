@@ -37,10 +37,17 @@ const GUEST_IMAGE_BUILD: &[u8] = include_bytes!("../../../../../assets/world/gue
 const GUEST_SHELL: &[u8] = include_bytes!("../../../../../assets/world/guest/shell.sh");
 const GUEST_PREPARE: &[u8] = include_bytes!("../../../../../assets/world/guest/prepare.sh");
 const GUEST_XDG_OPEN: &[u8] = include_bytes!("../../../../../assets/world/guest/xdg-open.sh");
+const GUEST_COORDINATOR_SKILL: &[u8] =
+    include_bytes!("../../../../../assets/skills/wt-coordinator/SKILL.md");
 const GUEST_INPUTS: &[(&str, &str, &[u8])] = &[
     ("guest-shell", "/var/tmp/wt-guest-shell", GUEST_SHELL),
     ("guest-prepare", "/var/tmp/wt-guest-prepare", GUEST_PREPARE),
     ("xdg-open", "/var/tmp/wt-xdg-open", GUEST_XDG_OPEN),
+    (
+        "coordinator-skill",
+        "/var/tmp/wt-coordinator-skill",
+        GUEST_COORDINATOR_SKILL,
+    ),
 ];
 const GUEST_BINARY_INPUTS: &[(&str, &str)] = &[("wtg", "/var/tmp/wtg"), ("wt", "/var/tmp/wt")];
 #[derive(Debug, Deserialize, Serialize)]

@@ -16,6 +16,7 @@ use wt_control_protocol::{ApiRequest, Operation, Response};
 mod code;
 mod create;
 mod git_author;
+mod pane;
 mod progress_toast;
 mod shell;
 
@@ -51,6 +52,16 @@ Worlds inside worlds:
   created; deleting a world also deletes every world it created. Hand a
   sub-agent its own world with `wt new NAME --json`, then drive it with
   `wt exec` and `wt cp`.
+
+Running subagents:
+  wt pane new NAME --cwd ~/repo -- opencode   Start a program in a Byobu
+                                              window; prints WORLD:%ID.
+  wt pane send TARGET --enter TEXT            Type a one-line message.
+  wt pane wait TARGET --until RE --quiet N    Wait for it, print the screen.
+  wt pane show TARGET [--json]                Its screen right now.
+  wt pane kill TARGET                         Close it.
+  Read history with the agent's own tools over `wt exec`. `wt skill` prints
+  the full guide to coordinating subagents.
 
 Run `wt help COMMAND` for each command's options.";
 
@@ -151,7 +162,17 @@ enum Command {
     Sync,
     /// Show client and configured server build identities.
     Diagnostics,
+    /// Start, watch, steer, wait for and stop programs in world panes.
+    Pane {
+        #[command(subcommand)]
+        command: pane::PaneCommand,
+    },
+    /// Print the skill that teaches an agent to coordinate subagents with wt.
+    Skill,
 }
+
+/// The coordinator skill, also installed in every world.
+const SKILL: &str = include_str!("../../../../../assets/skills/wt-coordinator/SKILL.md");
 
 fn main() {
     let command = Cli::parse().command;
@@ -174,6 +195,10 @@ fn main() {
 const EXEC_FAILURE: i32 = 255;
 
 fn run(command: Command) -> Result<i32> {
+    if matches!(command, Command::Skill) {
+        print!("{SKILL}");
+        return Ok(0);
+    }
     let config = ClientConfig::load()?;
     let test_server = local_test_server(&config);
     if test_server {
@@ -401,6 +426,8 @@ fn run(command: Command) -> Result<i32> {
             return remote::run("scp", &remote::copy_args(&access, &plan, recursive));
         }
         Command::Diagnostics => print_diagnostics(&config),
+        Command::Pane { command } => return pane::run(&config, command),
+        Command::Skill => unreachable!("handled before loading the configuration"),
     }
     Ok(0)
 }

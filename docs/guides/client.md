@@ -127,6 +127,33 @@ wt rm sub
 Sub-worlds share the server's capacity and name space. `wt help` is written so
 an agent can start from it alone.
 
+## Panes and subagents
+
+`wt pane` starts, watches, steers, waits for and stops programs in a world's
+Byobu session, the same panes `wt shell` shows in Live. A pane is addressed as
+`[CONTEXT.]WORLD:WINDOW`, where `WINDOW` is a window index, a window name, or
+a pane ID such as `%3`. A name that matches several panes is an error that
+lists their IDs.
+
+| Command | Does |
+|---|---|
+| `wt pane ls [--json]` | Lists observed panes: `target`, `context`, `world`, `pane_id`, `window_index`, `window_name`, `cwd`, `rows`, `columns`. |
+| `wt pane show TARGET [--json]` | Prints the current screen. JSON has `target`, `pane_id`, `cwd`, `rows`, `columns`, `fingerprint` and `lines`. |
+| `wt pane new WORLD [--name N] [--cwd DIR] [--json] -- CMD...` | Opens a window with the user's shell, types the command, and prints the `CONTEXT.WORLD:%ID` target. |
+| `wt pane send TARGET [--key KEY]... [--enter] [TEXT\|-]` | Types text literally, then presses keys from an allow-list (`Enter`, `Escape`, `Tab`, arrows, `C-a`..`C-z`, `F1`..`F12`, ...). |
+| `wt pane wait TARGET [--quiet S] [--until RE] [--timeout S] [--json]` | Returns when the screen is unchanged for `S` seconds or a line matches `RE`, printing it; exits 124 on timeout and 1 when the pane is gone. |
+| `wt pane kill TARGET` | Closes the pane. |
+
+`ls`, `show` and `wait` read the server's latest observation, so they need no
+SSH. `new`, `send` and `kill` run the guest `wtg pane` helper over the world's
+SSH. From inside a world, the `host` context sees only the panes of worlds that
+world created.
+
+`wt skill` prints a skill that teaches an agent to coordinate subagents with
+these commands, from creating a world per subagent to reading its history
+through its own tools. Every world has it at
+`/usr/local/share/wt/skills/wt-coordinator/SKILL.md`.
+
 ## Managed SSH
 
 When `~/.ssh/config` does not exist, `wt sync` creates it with:

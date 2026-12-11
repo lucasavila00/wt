@@ -82,45 +82,16 @@ fn run_pane(args: &[OsString]) -> Result<()> {
         [command, ..] if command == "focus" => {
             bail!("usage: wtg pane focus <TMUX_SESSION> <PANE_ID>")
         }
+        [command, rest @ ..] if command == "send" => pane::send(rest),
+        [command, rest @ ..] if command == "new" => pane::new(rest),
+        [command, rest @ ..] if command == "kill" => pane::kill(rest),
         [command, ..] => bail!("unknown pane command {command:?}"),
-        [] => bail!("missing pane command; expected focus"),
+        [] => bail!("missing pane command; expected focus, send, new or kill"),
     }
 }
 
 fn focus_pane(tmux_session: &str, pane_id: &str) -> Result<String> {
-    if !wt_observation::valid_byobu_tmux_session(tmux_session) {
-        bail!("invalid Byobu tmux session: {tmux_session}");
-    }
-    if !wt_observation::valid_byobu_pane_id(pane_id) {
-        bail!("invalid Byobu pane ID: {pane_id}");
-    }
-
-    let expected_prefix = format!("{tmux_session}:{pane_id}:");
-    let output = Command::new("/usr/bin/tmux")
-        .args([
-            "display-message",
-            "-p",
-            "-t",
-            pane_id,
-            "#{session_name}:#{pane_id}:#{pane_current_command}:#{pane_dead}",
-        ])
-        .output()
-        .context("inspect Byobu pane")?;
-    let actual = String::from_utf8_lossy(&output.stdout);
-    let actual = actual.strip_suffix('\n').unwrap_or(&actual);
-    let parts = actual.splitn(4, ':').collect::<Vec<_>>();
-    if !output.status.success()
-        || parts.len() != 4
-        || format!("{}:{}:", parts[0], parts[1]) != expected_prefix
-        || parts[3] != "0"
-    {
-        bail!(
-            "Byobu pane mismatch: status {}; expected live pane {expected_prefix}*; actual stdout {}; stderr {}",
-            output.status,
-            escaped(&output.stdout),
-            escaped(&output.stderr)
-        );
-    }
+    require_pane(tmux_session, pane_id, true)?;
 
     let output = Command::new("/usr/bin/tmux")
         .args([
@@ -146,9 +117,51 @@ fn focus_pane(tmux_session: &str, pane_id: &str) -> Result<String> {
     Ok(format!("{tmux_session}:{pane_id}"))
 }
 
-fn os_str(value: &OsString) -> Result<&str> {
-    value.to_str().context("pane focus arguments must be UTF-8")
+/// Checks that `pane_id` is a pane of the Byobu session `tmux_session`, and
+/// that its program is still running when `live` is set.
+fn require_pane(tmux_session: &str, pane_id: &str, live: bool) -> Result<()> {
+    if !wt_observation::valid_byobu_tmux_session(tmux_session) {
+        bail!("invalid Byobu tmux session: {tmux_session}");
+    }
+    if !wt_observation::valid_byobu_pane_id(pane_id) {
+        bail!("invalid Byobu pane ID: {pane_id}");
+    }
+
+    let expected_prefix = format!("{tmux_session}:{pane_id}:");
+    let output = Command::new("/usr/bin/tmux")
+        .args([
+            "display-message",
+            "-p",
+            "-t",
+            pane_id,
+            "#{session_name}:#{pane_id}:#{pane_current_command}:#{pane_dead}",
+        ])
+        .output()
+        .context("inspect Byobu pane")?;
+    let actual = String::from_utf8_lossy(&output.stdout);
+    let actual = actual.strip_suffix('\n').unwrap_or(&actual);
+    let parts = actual.splitn(4, ':').collect::<Vec<_>>();
+    if !output.status.success()
+        || parts.len() != 4
+        || format!("{}:{}:", parts[0], parts[1]) != expected_prefix
+        || (live && parts[3] != "0")
+    {
+        bail!(
+            "Byobu pane mismatch: status {}; expected live pane {expected_prefix}*; actual stdout {}; stderr {}",
+            output.status,
+            escaped(&output.stdout),
+            escaped(&output.stderr)
+        );
+    }
+    Ok(())
 }
+
+fn os_str(value: &OsString) -> Result<&str> {
+    value.to_str().context("pane arguments must be UTF-8")
+}
+
+#[path = "wtg_pane.rs"]
+mod pane;
 
 fn escaped(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).escape_default().to_string()

@@ -43,7 +43,7 @@ rm -f /etc/netplan/50-cloud-init.yaml /var/log/cloud-init.log \
     /var/tmp/wt-guest-access /var/tmp/wt-guest-git-author \
     /var/tmp/wt-guest-observation-relay \
     /var/tmp/wt-guest-mount-shared-files \
-    /var/tmp/wtg /var/tmp/wt \
+    /var/tmp/wtg /var/tmp/wt /var/tmp/wt-coordinator-skill \
     /var/lib/wt-tmux
 truncate -s 0 /etc/machine-id
 ln -sfn /etc/machine-id /var/lib/dbus/machine-id

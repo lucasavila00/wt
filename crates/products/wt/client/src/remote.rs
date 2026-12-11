@@ -216,6 +216,33 @@ pub fn copy_args(access: &Access, plan: &CopyPlan, recursive: bool) -> Vec<Strin
     args
 }
 
+/// Runs `command` in the guest with `input` on stdin and returns its
+/// standard output; a failure carries the command's standard error.
+pub fn output(access: &Access, command: Vec<String>, input: &[u8]) -> Result<String> {
+    let request = ExecRequest {
+        command,
+        ..ExecRequest::default()
+    };
+    let mut child = Command::new("ssh")
+        .args(exec_args(access, &request))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .context("start ssh")?;
+    child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(input)
+        .context("send input to the world")?;
+    let output = child.wait_with_output().context("wait for ssh")?;
+    if !output.status.success() {
+        bail!("{}", String::from_utf8_lossy(&output.stderr).trim());
+    }
+    String::from_utf8(output.stdout).context("world output is not UTF-8")
+}
+
 /// Runs `program` to completion and returns its exit code, or 128 plus the
 /// signal number when it was killed. Terminal interrupts reach the child
 /// directly; `wt` survives them so it can clean up and report the status.
@@ -252,7 +279,7 @@ fn home_path(path: &str) -> String {
     }
 }
 
-fn shell_quote(value: &str) -> String {
+pub fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
 
