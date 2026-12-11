@@ -20,13 +20,10 @@ wt-world = { workspace = true }
 anyhow = { workspace = true }
 clap = { workspace = true }
 nix = { workspace = true }
-diesel = { workspace = true }
-libsqlite3-sys = { workspace = true }
 serde_json = { workspace = true }
 serde = { workspace = true }
 sha2 = { workspace = true }
 toml = { workspace = true }
-thiserror = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]

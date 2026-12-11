@@ -74,3 +74,4 @@ static: check-crate-readmes check-file-lines check-install-checkout check-snapsh
 	cargo fmt --all --check
 	cargo check --workspace --all-targets --locked
 	cargo clippy --workspace --all-targets --locked -- -D warnings
+	cargo shear --locked
