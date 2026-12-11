@@ -9,6 +9,10 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use wt_control_protocol::WorldStatus;
 
+mod stale;
+
+pub use stale::stale_worlds;
+
 pub fn sync(client_config: &ClientConfig, worlds: &[ContextWorld]) -> Result<PathBuf> {
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -16,7 +20,7 @@ pub fn sync(client_config: &ClientConfig, worlds: &[ContextWorld]) -> Result<Pat
     sync_in_home(&home, client_config, worlds)
 }
 
-fn sync_in_home(
+pub(crate) fn sync_in_home(
     home: &Path,
     client_config: &ClientConfig,
     worlds: &[ContextWorld],

@@ -21,6 +21,15 @@ pub(super) struct ShellWorld {
     pub(super) status: WorldStatus,
     pub(super) resources: String,
     pub(super) detail: String,
+    /// Why this world cannot be opened yet, when the managed SSH
+    /// inventory could not be synchronized for it.
+    pub(super) ssh_notice: Option<String>,
+}
+
+impl ShellWorld {
+    pub(super) fn is_openable(&self) -> bool {
+        self.ssh_notice.is_none()
+    }
 }
 
 #[cfg(test)]
@@ -41,6 +50,7 @@ impl From<&str> for ShellWorld {
             status: WorldStatus::Running,
             resources: "2 CPU · 4G · 1G/32G disk".into(),
             detail: "-".into(),
+            ssh_notice: None,
         }
     }
 }
@@ -278,6 +288,23 @@ mod tests {
 
         model.handle_key(key(KeyCode::Enter), area());
         assert_eq!(model.active_world(), "two");
+        assert_eq!(model.mode(), Mode::World);
+    }
+
+    #[test]
+    fn ssh_notice_blocks_opening_only_the_affected_world() {
+        let mut blocked = world("blocked");
+        blocked.ssh_notice = Some("SSH inventory synchronization failed: boom".into());
+        let mut model = ShellModel::new(vec![blocked, world("open")]);
+        model.show_worlds();
+
+        model.handle_key(key(KeyCode::Enter), area());
+        assert_eq!(model.mode(), Mode::Control);
+        model.handle_key(key(KeyCode::F(5)), area());
+        assert_eq!(model.mode(), Mode::Control);
+
+        model.active = 1;
+        model.handle_key(key(KeyCode::Enter), area());
         assert_eq!(model.mode(), Mode::World);
     }
 

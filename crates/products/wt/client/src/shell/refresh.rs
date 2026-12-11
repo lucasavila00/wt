@@ -23,7 +23,10 @@ pub(super) struct WorldSnapshot {
     pub(super) capacities:
         std::collections::BTreeMap<String, wt_control_protocol::ResourceCapacity>,
     pub(super) failures: Vec<String>,
-    pub(super) ssh_sync_error: Option<String>,
+    /// SSH synchronization failure per qualified world name, for worlds
+    /// whose access the managed inventory could not be brought up to date
+    /// with. Those worlds are listed but cannot be opened.
+    pub(super) ssh_notices: std::collections::BTreeMap<String, String>,
 }
 
 pub(super) struct PaneRefresh {
@@ -80,20 +83,23 @@ impl WorldRefresh {
                             .to_owned()
                     })
                     .collect();
-                let ssh_sync_error = if failures.is_empty() {
-                    wt_client::ssh::sync(&config, &report.worlds)
-                        .err()
-                        .map(|error| format!("SSH inventory synchronization failed: {error:#}"))
-                } else {
-                    None
-                };
+                let mut ssh_notices = std::collections::BTreeMap::new();
+                if failures.is_empty() && !wt_client::ssh::stale_worlds(&report.worlds).is_empty() {
+                    if let Err(error) = wt_client::ssh::sync(&config, &report.worlds) {
+                        let message = format!("SSH inventory synchronization failed: {error:#}");
+                        ssh_notices = wt_client::ssh::stale_worlds(&report.worlds)
+                            .into_iter()
+                            .map(|qualified| (qualified, message.clone()))
+                            .collect();
+                    }
+                }
                 match updates_tx.try_send(WorldSnapshot {
                     generation,
                     worlds: report.worlds,
                     capacity: report.capacity,
                     capacities: report.capacity_by_context,
                     failures,
-                    ssh_sync_error,
+                    ssh_notices,
                 }) {
                     Ok(()) | Err(TrySendError::Full(_)) => {}
                     Err(TrySendError::Disconnected(_)) => break,

@@ -64,7 +64,7 @@ fn local_mutation_invalidates_an_older_refresh() {
             capacity: Default::default(),
             capacities: Default::default(),
             failures: Vec::new(),
-            ssh_sync_error: None,
+            ssh_notices: Default::default(),
         })
         .unwrap();
 

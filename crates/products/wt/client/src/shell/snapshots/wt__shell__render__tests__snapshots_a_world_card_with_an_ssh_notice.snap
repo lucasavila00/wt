@@ -1,0 +1,24 @@
+---
+source: crates/products/wt/client/src/shell/render.rs
+expression: "rendered_control(&model, 80, 20)"
+---
+    │┌ 󰐊 RUNNING ──────────────── … Menu ┐
+  󰆍 ││ars.clever-turtle                  │
+    ││2 CPU · 4G · 1G/32G disk           │
+    ││SSH inventory synchronization faile│
+▌  ││No observed Byobu panes            │
+    ││                                   │
+    ││                                   │
+    ││                                   │
+    ││                                   │
+    ││                                   │
+    ││                                   │
+    ││                                   │
+    ││                                   │
+    ││                                   │
+    ││                                   │
+    │└───────────────────────────────────┘
+    │
+    │
+    │
+    │Worlds · Last updated 2026-08-28T10:26:08Z                [ Help (2 / F2) ]

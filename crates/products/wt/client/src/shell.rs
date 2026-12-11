@@ -179,11 +179,13 @@ fn run_loop(
                 if !snapshot.failures.is_empty() {
                     model.finish_worlds_refresh(Err(snapshot.failures));
                     redraw = true;
-                } else if let Some(error) = snapshot.ssh_sync_error {
-                    model.finish_worlds_refresh(Err(vec![error]));
-                    redraw = true;
                 } else {
-                    let worlds = shell_worlds(&snapshot.worlds);
+                    let mut worlds = shell_worlds(&snapshot.worlds);
+                    for world in &mut worlds {
+                        if let Some(notice) = snapshot.ssh_notices.get(&world.name) {
+                            world.ssh_notice = Some(notice.clone());
+                        }
+                    }
                     let area: Rect = terminal
                         .size()
                         .context("read wt shell terminal area")?
@@ -347,6 +349,7 @@ fn dispatch_event(
         Event::Key(key) if matches!(key.kind, KeyEventKind::Press | KeyEventKind::Repeat) => {
             if model.mode() != Mode::Control
                 && sessions.closed_message(model.active()).is_some()
+                && model.worlds()[model.active()].is_openable()
                 && key.code == crossterm::event::KeyCode::Char(' ')
             {
                 let identity = model.worlds()[model.active()].identity.clone();
