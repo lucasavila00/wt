@@ -1,3 +1,4 @@
+use super::control::PaneCard;
 use super::refresh::WorldSnapshot;
 use super::*;
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
@@ -11,28 +12,30 @@ fn world_view_reserves_the_top_row() {
 }
 
 #[test]
-fn control_views_use_the_live_preview_viewport() {
+fn session_viewport_is_the_world_view_in_every_mode() {
     let area = Rect::new(0, 0, 100, 30);
     let mut model = ShellModel::new(vec!["local.one".into()]);
 
-    assert_eq!(session_viewport(&model, area), (17, 45));
+    assert_eq!(session_viewport(&model, area), (29, 100));
     assert_eq!(
         session_viewport(&model, Rect::new(0, 0, 400, 40)),
-        (17, 195)
+        (39, 400)
     );
     model.show_worlds();
-    assert_eq!(session_viewport(&model, area), (17, 45));
-}
-
-#[test]
-fn world_view_uses_the_full_terminal_viewport() {
-    let area = Rect::new(0, 0, 100, 30);
-    let mut model = ShellModel::new(vec!["local.one".into()]);
+    assert_eq!(session_viewport(&model, area), (29, 100));
+    model.control_mut().set_panes(
+        vec![
+            PaneCard::context_error("local"),
+            PaneCard::context_error("local"),
+        ],
+        "updated".into(),
+        area,
+    );
+    assert_eq!(session_viewport(&model, area), (29, 100));
     model.handle_key(
         crossterm::event::KeyEvent::new(crossterm::event::KeyCode::F(5), KeyModifiers::NONE),
         area,
     );
-
     assert_eq!(session_viewport(&model, area), (29, 100));
 }
 
