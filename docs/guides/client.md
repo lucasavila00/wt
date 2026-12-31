@@ -157,6 +157,9 @@ these commands, from starting a subagent in a pane to reading its history
 through its own tools. Every world has it at
 `/usr/local/share/wt/skills/wt-coordinator/SKILL.md`.
 
+To give opencode in a world GitHub access without the easy ways of reading the
+token, follow the [`wt-opencode-gh` skill](../../assets/skills/wt-opencode-gh/SKILL.md).
+
 ## Managed SSH
 
 When `~/.ssh/config` does not exist, `wt sync` creates it with:
