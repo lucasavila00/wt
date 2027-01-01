@@ -11,8 +11,8 @@ block the obvious ways of printing the token: reading `~/.config/gh/hosts.yml`,
 
 This is a guard against accidents, not a sandbox. opencode runs as the user
 that owns the token file and has passwordless sudo, and shell rules match only
-the command text, so a script can still read the token. Limit what the token
-can do as well.
+the command text, so a script can still read the token, which reaches
+every repository the person can.
 
 `task-123` stands for the world's name. Run these from the workstation.
 
@@ -60,23 +60,15 @@ pattern, never by its path, so a path rule cannot stop it. They also block
 searching a repository for `oauth_token`; drop that rule if the code uses the
 name. A broad search, such as `grep -r token ~`, still finds the token.
 
-## 3. Give gh a limited token
-
-Ask the person to create a fine-grained token at
-https://github.com/settings/personal-access-tokens, limited to the
-repositories the task needs, with a short expiry. `Contents` and
-`Pull requests` with read and write access cover pushing branches and opening
-PRs. Do not copy the workstation's `hosts.yml`: that token usually reaches
-every repository the person can.
-
-The person saves the token in a file, so it never appears in a pane, a
-command line or an agent's conversation:
+## 3. Log in to gh
 
 ```bash
-wt exec task-123 -- gh auth login --hostname github.com --git-protocol https --with-token < token.txt
+wt exec task-123 -- gh auth login --hostname github.com --git-protocol https --web
 wt exec task-123 -- gh auth setup-git
-rm token.txt
 ```
+
+The login prints a one-time code and waits. Give the person the code; they
+enter it at https://github.com/login/device.
 
 `gh auth setup-git` lets plain `git push` use the token. The policies apply
 only to opencode's tools, so these commands and git's own call to gh still
@@ -109,5 +101,6 @@ wt pane new task-123 --name agent --cwd repo -- opencode
 After changing the policies in a running world, run `opencode reload` in the
 guest. It applies them without stopping active sessions.
 
-When the world is no longer needed, `wt rm task-123` and revoke the token on
-GitHub. Deleting the world does not revoke it.
+When the world is no longer needed, `wt rm task-123`. That does not revoke
+the token; revoking GitHub CLI at https://github.com/settings/applications
+does, and logs out `gh` on the person's other machines too.
